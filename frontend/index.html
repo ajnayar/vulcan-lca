@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VU.LCA.N — Open Source Life Cycle Assessment Workbench</title>
+  <meta name="description" content="VU.LCA.N (Very Useful Life Cycle Analysis by Nayar) — Open source ISO 14040/14044 LCA software with sparse matrix solver, 27 LCIA methods, interactive flowsheet modeling, Sankey, SPA, Monte Carlo, and EN 15804 reporting." />
+  <link rel="stylesheet" href="/css/studio.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Brand & Workspace Bar -->
+    <header class="topbar">
+      <div class="brand-area">
+        <div class="brand-mark" aria-label="VU.LCA.N">
+          <span class="brand-vu">VU</span><span class="brand-dot">.</span><span class="brand-lca">LCA</span><span class="brand-dot">.</span><span class="brand-n">N</span>
+        </div>
+        <div class="brand-subtitle">Very Useful Life Cycle Analysis · Nayar</div>
+      </div>
+
+      <div class="topbar-controls">
+        <label class="inline-field">
+          <span>Project</span>
+          <select id="project-select" aria-label="Active LCA Project"></select>
+        </label>
+        <button id="btn-new-project" class="btn btn-subtle" title="Create new LCA Project">+ New Project</button>
+        <span id="solver-badge" class="meta-badge" title="Active Sparse Matrix Solver Backend">Solver: loading…</span>
+        <button id="btn-theme-toggle" class="btn btn-icon" title="Toggle light/dark theme" aria-label="Toggle theme">☾</button>
+      </div>
+    </header>
+
+    <!-- Study Calculation Control Ribbon -->
+    <section class="study-ribbon" aria-label="Calculation Configuration">
+      <div class="ribbon-group">
+        <label class="ribbon-field ribbon-wide">
+          <span>Target Product System</span>
+          <select id="target-process-select"></select>
+        </label>
+        <label class="ribbon-field ribbon-sm">
+          <span>FU Amount</span>
+          <input id="fu-amount-input" type="number" step="any" min="0.0001" value="1" />
+        </label>
+        <label class="ribbon-field ribbon-wide">
+          <span>LCIA Method (27 Built-in + Custom)</span>
+          <select id="method-select"></select>
+        </label>
+        <label class="ribbon-field ribbon-md">
+          <span>Allocation</span>
+          <select id="allocation-select">
+            <option value="">Process Default</option>
+            <option value="ECONOMIC">Economic</option>
+            <option value="PHYSICAL_MASS">Physical (Mass)</option>
+            <option value="PHYSICAL_ENERGY">Physical (Energy)</option>
+            <option value="CAUSAL">Causal / Manual</option>
+            <option value="SUBSTITUTION">System Expansion / Substitution</option>
+            <option value="NONE">None (Unallocated)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="ribbon-actions">
+        <label class="toggle-chip" title="Include long-term emissions (>100 years, e.g. mine tailings / landfill leachate)">
+          <input id="toggle-lt" type="checkbox" checked />
+          <span>LT (&gt;100y)</span>
+        </label>
+        <label class="toggle-chip" title="Include biogenic CO2 & CH4 in climate impact categories">
+          <input id="toggle-biogenic" type="checkbox" checked />
+          <span>Biogenic C</span>
+        </label>
+        <button id="btn-run-lca" class="btn btn-primary">▶ Calculate LCA</button>
+        <div class="export-group">
+          <button id="btn-export-xlsx" class="btn btn-subtle" title="Download multi-sheet Excel workbook">XLSX</button>
+          <button id="btn-export-csv" class="btn btn-subtle" title="Download CSV summary">CSV</button>
+          <button id="btn-export-report" class="btn btn-subtle" title="Open printable ISO 14040/44 & EN 15804 report">ISO Report</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary Navigation Tabs -->
+    <nav class="main-nav" role="tablist" aria-label="Workbench Views">
+      <button class="nav-tab active" data-tab="model" role="tab" aria-selected="true">1. Plan &amp; Process Model</button>
+      <button class="nav-tab" data-tab="lcia" role="tab" aria-selected="false">2. Impact &amp; Normalization</button>
+      <button class="nav-tab" data-tab="hotspots" role="tab" aria-selected="false">3. Sankey, Hotspots &amp; Map</button>
+      <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false">4. Comparative &amp; Sensitivity</button>
+      <button class="nav-tab" data-tab="uncertainty" role="tab" aria-selected="false">5. Monte Carlo &amp; DQI</button>
+      <button class="nav-tab" data-tab="datahub" role="tab" aria-selected="false">6. Data Hub, Importers &amp; Methods</button>
+    </nav>
+
+    <!-- Global Status / Toast Banner -->
+    <div id="status-banner" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Main Workspace Content -->
+    <main class="workspace-main">
+      <!-- TAB 1: PLAN & PROCESS MODEL (DUAL-MODE CANVAS + TABLE) -->
+      <section id="tab-model" class="tab-panel active">
+        <div class="split-model-layout">
+          <div class="panel canvas-panel">
+            <div class="panel-header">
+              <div>
+                <h1 class="panel-title">Interactive Process Plan Canvas (GaBi-Style)</h1>
+                <p class="panel-sub">Drag process blocks to organize stages · Click an output port then an input port to wire exchanges · Click a node to edit below</p>
+              </div>
+              <div class="panel-toolbar">
+                <label class="toggle-chip">
+                  <input id="toggle-show-bg" type="checkbox" />
+                  <span>Show Background Library</span>
+                </label>
+                <button id="btn-canvas-fit" class="btn btn-subtle btn-sm">Fit View</button>
+                <button id="btn-new-process" class="btn btn-primary btn-sm">+ New Process</button>
+              </div>
+            </div>
+            <div id="flowsheet-container" class="flowsheet-container"></div>
+          </div>
+
+          <div class="panel editor-panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title" id="editor-proc-title">Select a Process to Inspect or Edit</h2>
+                <p class="panel-sub" id="editor-proc-sub">Synchronized SimaPro-style exchange, formula, allocation &amp; DQI grid</p>
+              </div>
+              <div class="panel-toolbar" id="editor-proc-actions"></div>
+            </div>
+
+            <div class="subtab-bar">
+              <button class="subtab-btn active" data-subtab="exchanges">Exchanges &amp; DQI</button>
+              <button class="subtab-btn" data-subtab="parameters">Parameters &amp; Formulas</button>
+              <button class="subtab-btn" data-subtab="process-list">All Processes</button>
+            </div>
+
+            <div id="subtab-exchanges" class="subtab-content active"></div>
+            <div id="subtab-parameters" class="subtab-content"></div>
+            <div id="subtab-process-list" class="subtab-content"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: IMPACT ASSESSMENT, NORMALIZATION & WEIGHTING -->
+      <section id="tab-lcia" class="tab-panel">
+        <div id="lcia-kpi-strip" class="kpi-strip"></div>
+
+        <div class="grid-2col">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">LCIA Results Table (Click Row to Focus Category)</h2>
+                <p class="panel-sub" id="lcia-method-desc">Characterized, Normalized &amp; Weighted scores</p>
+              </div>
+            </div>
+            <div id="lcia-table-container" class="table-scroll"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Normalization &amp; Single-Score Profile</h2>
+                <p class="panel-sub">Switch between Normalized Profile Bars, Radar/Spider, and Weighted Single Score</p>
+              </div>
+              <div class="panel-toolbar">
+                <select id="norm-chart-mode" aria-label="Normalization chart type">
+                  <option value="normalized">Normalized Profile Bars</option>
+                  <option value="radar">Multi-Category Radar / Spider</option>
+                  <option value="weighted">Weighted Single Score Breakdown</option>
+                </select>
+                <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-norm">SVG</button>
+                <button class="btn btn-subtle btn-sm chart-export-png" data-chart="chart-norm">PNG</button>
+              </div>
+            </div>
+            <div id="chart-norm" class="chart-box chart-tall"></div>
+          </div>
+        </div>
+
+        <div class="panel mt-16">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Life Cycle Inventory (LCI) — Aggregated Elementary Flows</h2>
+              <p class="panel-sub">Total biosphere interventions across all active foreground and background processes</p>
+            </div>
+          </div>
+          <div id="lci-inventory-container" class="table-scroll table-compact"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SANKEY, CONTRIBUTION HOTSPOTS, SPA & GEOGRAPHY -->
+      <section id="tab-hotspots" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Interactive Process Network / Sankey Diagram</h2>
+              <p class="panel-sub">Focal category: <strong id="focal-cat-badge">—</strong> · Click any node to inspect process exchanges</p>
+            </div>
+            <div class="panel-toolbar">
+              <label class="inline-field">
+                <span>Category</span>
+                <select id="focal-category-select"></select>
+              </label>
+              <label class="inline-field">
+                <span>Cut-Off: <strong id="cutoff-val-label">1.0%</strong></span>
+                <input id="cutoff-slider" type="range" min="0" max="20" step="0.5" value="1" />
+              </label>
+              <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-sankey">SVG</button>
+              <button class="btn btn-subtle btn-sm chart-export-png" data-chart="chart-sankey">PNG</button>
+            </div>
+          </div>
+          <div id="chart-sankey" class="chart-box chart-sankey"></div>
+        </div>
+
+        <div class="grid-2col mt-16">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">EN 15804 Lifecycle Stage Breakdown (A1–D)</h2>
+                <p class="panel-sub">Product (A1–A3), Distribution (A4–A5), Use (B1–B7), EoL (C1–C4), and Module D Credits</p>
+              </div>
+              <div class="panel-toolbar">
+                <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-stages">SVG</button>
+                <button class="btn btn-subtle btn-sm chart-export-png" data-chart="chart-stages">PNG</button>
+              </div>
+            </div>
+            <div id="chart-stages" class="chart-box"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Hotspot Contribution Chart</h2>
+                <p class="panel-sub">Switch between Pareto Process Hotspots, Substance Breakdown, and Hierarchical Treemap</p>
+              </div>
+              <div class="panel-toolbar">
+                <select id="hotspot-chart-mode">
+                  <option value="pareto">Pareto Process Hotspots</option>
+                  <option value="substances">Elementary Substance Breakdown</option>
+                  <option value="treemap">Process &amp; Stage Treemap</option>
+                </select>
+                <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-hotspots">SVG</button>
+                <button class="btn btn-subtle btn-sm chart-export-png" data-chart="chart-hotspots">PNG</button>
+              </div>
+            </div>
+            <div id="chart-hotspots" class="chart-box"></div>
+          </div>
+        </div>
+
+        <div class="grid-2col mt-16">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Geographic Impact Choropleth Map</h2>
+                <p class="panel-sub">Direct impacts mapped by process ISO country / region code (regionalized AWARE / TRACI aware)</p>
+              </div>
+              <div class="panel-toolbar">
+                <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-worldmap">SVG</button>
+                <button class="btn btn-subtle btn-sm chart-export-png" data-chart="chart-worldmap">PNG</button>
+              </div>
+            </div>
+            <div id="chart-worldmap" class="chart-box chart-map"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Structural Path Analysis (SPA) — Top Supply-Chain Paths</h2>
+                <p class="panel-sub">Exact ranked supply-chain pathways contributing to the focal impact category</p>
+              </div>
+            </div>
+            <div id="spa-table-container" class="table-scroll"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: COMPARATIVE LCA & PARAMETER SENSITIVITY -->
+      <section id="tab-compare" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Comparative LCA Variant Matrix</h2>
+              <p class="panel-sub">Select 2–4 product systems or scenarios to compare side-by-side with waterfall stage deltas</p>
+            </div>
+            <div class="panel-toolbar">
+              <button id="btn-run-compare" class="btn btn-primary btn-sm">▶ Run Comparison</button>
+            </div>
+          </div>
+          <div id="compare-variants-bar" class="variant-picker-bar"></div>
+        </div>
+
+        <div class="grid-2col mt-16">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Multi-Category Relative Comparison (% of Max)</h2>
+                <p class="panel-sub">Side-by-side environmental profile across impact categories</p>
+              </div>
+              <div class="panel-toolbar">
+                <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-compare-bars">SVG</button>
+                <button class="btn btn-subtle btn-sm chart-export-png" data-chart="chart-compare-bars">PNG</button>
+              </div>
+            </div>
+            <div id="chart-compare-bars" class="chart-box chart-tall"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Waterfall Stage Delta (Variant 1 → Variant 2)</h2>
+                <p class="panel-sub">Exact lifecycle stage drivers of difference between baseline and alternative</p>
+              </div>
+              <div class="panel-toolbar">
+                <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-waterfall">SVG</button>
+                <button class="btn btn-subtle btn-sm chart-export-png" data-chart="chart-waterfall">PNG</button>
+              </div>
+            </div>
+            <div id="chart-waterfall" class="chart-box chart-tall"></div>
+          </div>
+        </div>
+
+        <div class="grid-2col mt-16">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Parameter Sensitivity Tornado Chart</h2>
+                <p class="panel-sub">One-at-a-time perturbation ranking which project parameters drive the focal impact</p>
+              </div>
+              <div class="panel-toolbar">
+                <label class="inline-field">
+                  <span>±%</span>
+                  <input id="sens-pct-input" type="number" min="5" max="80" value="25" style="width:60px" />
+                </label>
+                <button id="btn-run-sensitivity" class="btn btn-primary btn-sm">▶ Run Sensitivity</button>
+                <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-tornado">SVG</button>
+              </div>
+            </div>
+            <div id="chart-tornado" class="chart-box"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Parameter Sweep Response Curves</h2>
+                <p class="panel-sub">Impact trajectory across parameter range for top sensitive parameters</p>
+              </div>
+              <div class="panel-toolbar">
+                <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-sweep">SVG</button>
+                <button class="btn btn-subtle btn-sm chart-export-png" data-chart="chart-sweep">PNG</button>
+              </div>
+            </div>
+            <div id="chart-sweep" class="chart-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: UNCERTAINTY, MONTE CARLO & PEDIGREE DQI -->
+      <section id="tab-uncertainty" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Correlated Monte Carlo Uncertainty Simulation (Async SSE)</h2>
+              <p class="panel-sub">Paired sampling with Pedigree-combined lognormal/normal/triangular distributions for fair A-vs-B discernibility</p>
+            </div>
+            <div class="panel-toolbar">
+              <label class="inline-field">
+                <span>Compare B (Optional)</span>
+                <select id="mc-compare-select"></select>
+              </label>
+              <label class="inline-field">
+                <span>Iterations</span>
+                <input id="mc-iterations-input" type="number" min="30" max="2000" step="50" value="200" style="width:76px" />
+              </label>
+              <button id="btn-run-mc" class="btn btn-primary btn-sm">▶ Run Monte Carlo</button>
+            </div>
+          </div>
+          <div id="mc-progress-wrap" class="progress-wrap hidden">
+            <div class="progress-track"><div id="mc-progress-bar" class="progress-fill" style="width:0%"></div></div>
+            <span id="mc-progress-label" class="progress-label">Ready</span>
+          </div>
+        </div>
+
+        <div class="grid-2col mt-16">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Monte Carlo Distribution Histogram (P5–P95 CI)</h2>
+                <p class="panel-sub">Frequency distribution with Mean, Median, and 90% confidence interval bounds</p>
+              </div>
+              <div class="panel-toolbar">
+                <select id="mc-category-select"></select>
+                <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-mc-hist">SVG</button>
+                <button class="btn btn-subtle btn-sm chart-export-png" data-chart="chart-mc-hist">PNG</button>
+              </div>
+            </div>
+            <div id="chart-mc-hist" class="chart-box"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">A-vs-B Statistical Discernibility &amp; Box-Whisker Summary</h2>
+                <p class="panel-sub">Probability P(A &lt; B) across impact categories under paired Monte Carlo draws</p>
+              </div>
+              <div class="panel-toolbar">
+                <button class="btn btn-subtle btn-sm chart-export-svg" data-chart="chart-mc-discern">SVG</button>
+                <button class="btn btn-subtle btn-sm chart-export-png" data-chart="chart-mc-discern">PNG</button>
+              </div>
+            </div>
+            <div id="chart-mc-discern" class="chart-box"></div>
+          </div>
+        </div>
+
+        <div class="panel mt-16">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">ISO 14044 Pedigree Matrix &amp; Impact-Weighted Data Quality Indicators (DQI)</h2>
+              <p class="panel-sub">1 = Very Good · 5 = Very Poor across Reliability, Completeness, Temporal, Geographical &amp; Technological dimensions</p>
+            </div>
+          </div>
+          <div id="dqi-container"></div>
+        </div>
+      </section>
+
+      <!-- TAB 6: DATA HUB, IMPORTERS, FLOW MAPPING & LCIA METHODS -->
+      <section id="tab-datahub" class="tab-panel">
+        <div class="grid-2col">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">LCI / LCIA Multi-Format Importer</h2>
+                <p class="panel-sub">Import EcoSpold2 (ecoinvent v3.x), openLCA JSON-LD, SimaPro CSV, or ILCD / EN 15804 EPD XML</p>
+              </div>
+            </div>
+            <form id="import-form" class="import-form">
+              <div class="form-row">
+                <label class="ribbon-field">
+                  <span>Source Format</span>
+                  <select id="import-format">
+                    <option value="ecospold2">EcoSpold2 (.spold / .xml / .zip — ecoinvent 3.x)</option>
+                    <option value="olca">openLCA JSON-LD (.zip / .json — Processes &amp; LCIA Methods)</option>
+                    <option value="simapro">SimaPro CSV (.csv — Processes &amp; Parameters)</option>
+                    <option value="ilcd">ILCD / EN 15804 EPD XML (.xml / .zip)</option>
+                  </select>
+                </label>
+                <label class="ribbon-field">
+                  <span>Target Layer</span>
+                  <select id="import-target-layer">
+                    <option value="project">Active Project Foreground (Editable)</option>
+                    <option value="library">New Immutable Reference LCI Library</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row" id="import-lib-name-row" style="display:none">
+                <label class="ribbon-field" style="width:100%">
+                  <span>New Reference Library Name</span>
+                  <input id="import-lib-name" type="text" placeholder="e.g., ecoinvent 3.10 Cut-Off" />
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="ribbon-field" style="width:100%">
+                  <span>Select File</span>
+                  <input id="import-file-input" type="file" required />
+                </label>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Import Dataset</button>
+                <button type="button" id="btn-import-demo-spold" class="btn btn-subtle">Test Built-In EcoSpold2 Sample</button>
+                <button type="button" id="btn-import-demo-simapro" class="btn btn-subtle">Test Built-In SimaPro CSV Sample</button>
+              </div>
+              <div id="import-result-box" class="import-result hidden"></div>
+            </form>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Layered SQLite Reference LCI Libraries</h2>
+                <p class="panel-sub">Immutable background libraries linked into lightweight per-project foreground databases</p>
+              </div>
+              <div class="panel-toolbar">
+                <button id="btn-export-olca" class="btn btn-subtle btn-sm" title="Export foreground project as openLCA JSON-LD">Export openLCA JSON-LD</button>
+                <button id="btn-export-simapro" class="btn btn-subtle btn-sm" title="Export foreground project as SimaPro CSV">Export SimaPro CSV</button>
+              </div>
+            </div>
+            <div id="libraries-container"></div>
+          </div>
+        </div>
+
+        <div class="panel mt-16">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Cross-Database Flow-Mapping Workbench</h2>
+              <p class="panel-sub">Reconcile elementary flows across EcoSpold2, openLCA, SimaPro &amp; ILCD into VU.LCA.N's canonical flow registry</p>
+            </div>
+          </div>
+          <div id="flow-mappings-container" class="table-scroll table-compact"></div>
+        </div>
+
+        <div class="panel mt-16">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">LCIA Method Catalog (27 Standardized Frameworks + Custom Authoring)</h2>
+              <p class="panel-sub">Browse Multi-Issue, Single-Issue, and Regional/Sector/Monetary characterization models</p>
+            </div>
+            <div class="panel-toolbar">
+              <select id="method-catalog-filter">
+                <option value="ALL">All Groups (27+)</option>
+                <option value="MULTI_ISSUE">Multi-Issue (Midpoint &amp; Endpoint)</option>
+                <option value="SINGLE_ISSUE">Single-Issue &amp; Specialized</option>
+                <option value="REGIONAL_SECTOR_MONETARY">Regional, Sector &amp; Monetary</option>
+                <option value="CUSTOM">Custom Methods</option>
+              </select>
+              <button id="btn-new-method" class="btn btn-primary btn-sm">+ Author Custom Method</button>
+            </div>
+          </div>
+          <div id="methods-catalog-container"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Native <dialog> Modal for New Process / New Project / Custom LCIA Method -->
+  <dialog id="vulcan-dialog" class="vulcan-dialog">
+    <div class="dialog-header">
+      <h3 id="dialog-title">Dialog</h3>
+      <button id="dialog-close" class="btn btn-icon" aria-label="Close">✕</button>
+    </div>
+    <div id="dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <!-- Floating Scientific Chart Tooltip -->
+  <div id="chart-tooltip" class="chart-tooltip hidden" role="tooltip"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

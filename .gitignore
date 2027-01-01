@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+dist/
+build/
+
+# Runtime SQLite workspace data (auto-seeded on startup)
+data/workspace/
+*.sqlite
+*.db
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+*.log

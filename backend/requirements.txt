@@ -1,0 +1,9 @@
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.7.0
+python-multipart>=0.0.9
+# Optional accelerators (VU.LCA.N automatically uses SciPy SuperLU & openpyxl when installed,
+# and falls back seamlessly to its built-in pure-Python sparse LU solver & OOXML exporter offline):
+# scipy>=1.13.0
+# numpy>=1.26.0
+# openpyxl>=3.1.2
