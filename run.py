@@ -14,9 +14,9 @@ import uvicorn
 
 
 def main() -> None:
-    host = os.environ.get("VULCAN_HOST", "0.0.0.0")
+    host = os.environ.get("VULCAN_HOST", "127.0.0.1")
     port = int(os.environ.get("VULCAN_PORT", "8000"))
-    print(f"Starting VU.LCA.N LCA Workbench on http://{host}:{port}")
+    print(f"Starting VU.LCA.N LCA Workbench — open http://127.0.0.1:{port} in your browser")
     uvicorn.run("app.main:app", host=host, port=port, reload=False, log_level="info")
 
 
