@@ -105,9 +105,10 @@ def export_iso_html_report(result: dict[str, Any]) -> str:
     @page {{ size: A4; margin: 18mm; }}
     body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; color: #16202a; line-height: 1.5; max-width: 980px; margin: 0 auto; padding: 32px; background: #fff; }}
     header {{ border-bottom: 3px solid #00205b; padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-end; }}
-    .brand {{ font-size: 24px; font-weight: 800; letter-spacing: 0.04em; color: #00205b; }}
-    .brand span {{ color: #13b5ea; }}
-    .sub {{ font-size: 12px; color: #526171; text-transform: uppercase; letter-spacing: 0.06em; }}
+    .brand {{ display: inline-flex; align-items: center; gap: 6px; font-size: 24px; font-weight: 800; letter-spacing: 0.04em; color: #00205b; line-height: 1; }}
+    .brand .lca {{ color: #0e86b8; }}
+    .brand .dot {{ display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #7d91aa; }}
+    .sub {{ font-size: 12px; color: #526171; letter-spacing: 0.03em; margin-top: 4px; }}
     h1 {{ font-size: 20px; margin: 6px 0 0; color: #102a43; }}
     h2 {{ font-size: 15px; color: #00205b; border-bottom: 1px solid #d9e2ec; padding-bottom: 4px; margin-top: 28px; text-transform: uppercase; letter-spacing: 0.04em; }}
     .meta-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #f7f9fc; border: 1px solid #d9e2ec; border-radius: 6px; padding: 14px; font-size: 13px; }}
@@ -126,8 +127,8 @@ def export_iso_html_report(result: dict[str, Any]) -> str:
 <body>
   <header>
     <div>
-      <div class="brand">VU<span>.LCA.</span>N</div>
-      <div class="sub">Very Useful Life Cycle Analysis by Nayar · ISO 14040 / 14044 &amp; EN 15804 Study Report</div>
+      <div class="brand"><span>VU</span><span class="dot"></span><span class="lca">LCA</span><span class="dot"></span><span>N</span></div>
+      <div class="sub">Very Useful Life Cycle Analysis tool by Nayar · ISO 14040 / 14044 &amp; EN 15804 Study Report</div>
       <h1>{e(meta['target_process_name'])}</h1>
     </div>
     <div style="text-align:right;font-size:12px;color:#526171">

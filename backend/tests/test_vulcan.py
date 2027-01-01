@@ -275,7 +275,7 @@ class TestVulcanCoreAndEngine(unittest.TestCase):
         self.assertIn("Climate change", csv_out)
 
         html_out = export_iso_html_report(res)
-        self.assertIn("VU<span>.LCA.</span>N", html_out)
+        self.assertIn("Very Useful Life Cycle Analysis tool by Nayar", html_out)
         self.assertIn("EN 15804", html_out)
         self.assertNotIn("villanova", html_out.lower())
 

@@ -1,6 +1,10 @@
-# VU.LCA.N — Open Source Life Cycle Assessment Platform
+<p align="center">
+  <img src="frontend/assets/vulcan-logo.svg" alt="VU·LCA·N — Very Useful Life Cycle Analysis tool by Nayar" width="440" />
+</p>
 
-**VU.LCA.N** (*Very Useful Life Cycle Analysis by Nayar*) is a local-first, open-source (Apache 2.0) Life Cycle Assessment workbench designed for ISO 14040/14044 & EN 15804 practitioners, researchers, and engineers.
+# VU·LCA·N — Open Source Life Cycle Assessment Platform
+
+**VU·LCA·N** (*Very Useful Life Cycle Analysis tool by Nayar*) is a local-first, open-source (Apache 2.0) Life Cycle Assessment workbench designed for ISO 14040/14044 & EN 15804 practitioners, researchers, and engineers.
 
 ## Key Capabilities
 

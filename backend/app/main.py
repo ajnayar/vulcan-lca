@@ -32,8 +32,8 @@ def create_app(data_dir: Path | str | None = None) -> FastAPI:
         yield
 
     app = FastAPI(
-        title="VU.LCA.N — Open Source Life Cycle Assessment Platform",
-        description="Very Useful Life Cycle Analysis by Nayar — Open Source ISO 14040/14044 LCA Engine & Studio",
+        title="VU·LCA·N — Very Useful Life Cycle Analysis tool by Nayar",
+        description="Very Useful Life Cycle Analysis tool by Nayar — Open Source ISO 14040/14044 LCA Engine & Studio",
         version="0.1.0",
         lifespan=lifespan,
     )
@@ -49,6 +49,8 @@ def create_app(data_dir: Path | str | None = None) -> FastAPI:
     app.include_router(api_router, prefix="/api")
 
     if FRONTEND_DIR.exists():
+        if (FRONTEND_DIR / "assets").exists():
+            app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR / "assets")), name="assets")
         app.mount("/css", StaticFiles(directory=str(FRONTEND_DIR / "css")), name="css")
         app.mount("/js", StaticFiles(directory=str(FRONTEND_DIR / "js")), name="js")
 

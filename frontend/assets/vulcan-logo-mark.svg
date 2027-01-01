@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120" width="560" height="120" role="img" aria-label="VU·LCA·N">
+  <defs>
+    <style>
+      .wordmark {
+        font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+        font-size: 92px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+      }
+    </style>
+  </defs>
+  <g transform="translate(280, 0)">
+    <text class="wordmark" x="-204" y="92" text-anchor="middle" fill="#00205B">VU</text>
+    <circle cx="-116" cy="60" r="8.5" fill="#7D91AA" />
+    <text class="wordmark" x="2" y="92" text-anchor="middle" fill="#0E86B8">LCA</text>
+    <circle cx="118" cy="60" r="8.5" fill="#7D91AA" />
+    <text class="wordmark" x="180" y="92" text-anchor="middle" fill="#00205B">N</text>
+  </g>
+</svg>

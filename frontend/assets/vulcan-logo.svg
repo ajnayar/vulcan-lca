@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 190" width="760" height="190" role="img" aria-label="VU·LCA·N — Very Useful Life Cycle Analysis tool by Nayar">
+  <defs>
+    <style>
+      .wordmark {
+        font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+        font-size: 102px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+      }
+      .tagline {
+        font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+        font-size: 20.5px;
+        font-weight: 500;
+        letter-spacing: 0.06em;
+        fill: #5c7089;
+      }
+    </style>
+  </defs>
+
+  <!-- Main Wordmark: VU · LCA · N with optically balanced, vertically centered dots (cap-height midpoint y = 76) -->
+  <g transform="translate(380, 0)">
+    <text class="wordmark" x="-226" y="112" text-anchor="middle" fill="#00205B">VU</text>
+    <circle cx="-129" cy="76" r="9.5" fill="#7D91AA" />
+    <text class="wordmark" x="2" y="112" text-anchor="middle" fill="#0E86B8">LCA</text>
+    <circle cx="131" cy="76" r="9.5" fill="#7D91AA" />
+    <text class="wordmark" x="198" y="112" text-anchor="middle" fill="#00205B">N</text>
+  </g>
+
+  <line x1="108" y1="134" x2="652" y2="134" stroke="#D7E0EA" stroke-width="1.5" />
+  <text class="tagline" x="380" y="164" text-anchor="middle">Very Useful Life Cycle Analysis tool by Nayar</text>
+</svg>
