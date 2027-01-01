@@ -368,6 +368,8 @@ function renderCalculationViews(res) {
   // KPI Strip (Tab 2)
   const kpiEl = document.getElementById("lcia-kpi-strip");
   const unlinkedCnt = res.warnings?.unlinked_exchanges?.length || 0;
+  const covPct = res.warnings?.flow_coverage_pct ?? 100;
+  const uncharList = res.warnings?.uncharacterized_flows || [];
   kpiEl.innerHTML = `
     <div class="kpi-card">
       <div class="kpi-label">${focalCat ? focalCat.name : "Primary Impact"}</div>
@@ -385,11 +387,35 @@ function renderCalculationViews(res) {
       <div class="kpi-foot">ISO 14044 5-indicator weighted score</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Supply-Chain Coverage</div>
-      <div class="kpi-value">${res.process_contributions.length}<span class="kpi-unit">active processes</span></div>
-      <div class="kpi-foot">${unlinkedCnt === 0 ? "All technosphere exchanges linked ✓" : `${unlinkedCnt} unlinked exchange warning(s)`}</div>
+      <div class="kpi-label">Coverage &amp; Linking</div>
+      <div class="kpi-value">${covPct}%<span class="kpi-unit">flows characterized</span></div>
+      <div class="kpi-foot">${res.process_contributions.length} active processes · ${unlinkedCnt === 0 ? "all linked ✓" : `${unlinkedCnt} unlinked`}</div>
     </div>
   `;
+
+  // Uncharacterized Elementary Flows Diagnostic Panel
+  const uncharPanel = document.getElementById("uncharacterized-panel");
+  if (uncharList.length > 0) {
+    uncharPanel.classList.remove("hidden");
+    document.getElementById("uncharacterized-sub").textContent = `${uncharList.length} elementary flow(s) in the LCI inventory were not characterized by ${res.meta.method_name} (${covPct}% flow coverage).`;
+    document.getElementById("uncharacterized-table-container").innerHTML = `
+      <table class="data-table">
+        <thead><tr><th>Elementary Flow</th><th>Compartment</th><th class="num">Inventory Amount</th><th>Unit</th><th>Diagnostic Reason</th></tr></thead>
+        <tbody>
+          ${uncharList.slice(0, 30).map((f) => `
+            <tr>
+              <td><strong>${f.flow_name}</strong></td>
+              <td>${f.compartment}${f.sub_compartment ? ` / ${f.sub_compartment}` : ""}</td>
+              <td class="num">${fmtNum(f.amount)}</td>
+              <td>${f.unit}</td>
+              <td><span class="pill pill-ro">${f.reason}</span></td>
+            </tr>`).join("")}
+        </tbody>
+      </table>
+    `;
+  } else {
+    uncharPanel.classList.add("hidden");
+  }
 
   // Tab 2: LCIA Table, Norm/Radar/Weighted Chart, LCI Inventory
   document.getElementById("lcia-method-desc").textContent = `${res.meta.method_name} (${res.meta.method_level}) · Click any row to focus Sankey, Stages, SPA & Map`;
@@ -599,32 +625,77 @@ function renderDataHub() {
 
 async function performImport(fmt, fileObj) {
   const layer = document.getElementById("import-target-layer").value;
+  const wrap = document.getElementById("import-progress-wrap");
+  const bar = document.getElementById("import-progress-bar");
+  const lbl = document.getElementById("import-progress-label");
+  wrap.classList.remove("hidden");
+  bar.style.width = "8%";
+  lbl.textContent = `Uploading ${fileObj.name}…`;
+
   const fd = new FormData();
   fd.append("file", fileObj);
   if (state.activeProjectId) fd.append("project_id", state.activeProjectId);
   if (layer === "library") {
     fd.append("library_name", document.getElementById("import-lib-name").value || `Imported ${fmt.toUpperCase()} Library`);
   }
-  const res = await api(`/api/import/${fmt}`, { method: "POST", body: fd });
-  const box = document.getElementById("import-result-box");
-  box.classList.remove("hidden");
-  box.innerHTML = `<strong>Imported ${res.format} (${res.filename}):</strong> ${res.processes_imported} process(es), ${res.methods_imported || 0} method(s), ${res.auto_mapped_flows} auto-mapped flows, ${res.unmapped_flows} unmapped (sent to Flow-Mapping Workbench).`;
 
-  // Refresh workspace state
-  const [libraries, flows, methods, mappings] = await Promise.all([
-    api("/api/libraries"),
-    api("/api/flows"),
-    api("/api/methods"),
-    api("/api/flow-mappings"),
-  ]);
-  state.libraries = libraries;
-  state.flows = flows;
-  state.methods = methods;
-  state.flowMappings = mappings;
-  populateMethodSelect();
-  renderDataHub();
-  await loadProjectWorkspace(state.activeProjectId);
-  showStatus(`Successfully imported ${res.processes_imported} process(es) via ${res.format}.`);
+  const job = await api(`/api/import/${fmt}?async_job=true`, { method: "POST", body: fd });
+  const finishImport = async (res) => {
+    bar.style.width = "100%";
+    lbl.textContent = "100% — Completed";
+    const box = document.getElementById("import-result-box");
+    box.classList.remove("hidden");
+    box.innerHTML = `<strong>Imported ${res.format} (${res.filename}):</strong> ${res.processes_imported} process(es), ${res.methods_imported || 0} LCIA method(s), ${res.auto_mapped_flows} auto-mapped flows, ${res.unmapped_flows} unmapped (sent to Flow-Mapping Workbench).`;
+
+    const [libraries, flows, methods, mappings] = await Promise.all([
+      api("/api/libraries"),
+      api("/api/flows"),
+      api("/api/methods"),
+      api("/api/flow-mappings"),
+    ]);
+    state.libraries = libraries;
+    state.flows = flows;
+    state.methods = methods;
+    state.flowMappings = mappings;
+    populateMethodSelect();
+    renderDataHub();
+    await loadProjectWorkspace(state.activeProjectId);
+    showStatus(`Imported ${res.processes_imported} process(es) & ${res.methods_imported || 0} method(s) via ${res.format}.`);
+  };
+
+  await new Promise((resolve, reject) => {
+    const es = new EventSource(`/api/jobs/${job.job_id}/events`);
+    es.onmessage = async (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.progress !== undefined) {
+        bar.style.width = `${msg.progress}%`;
+        lbl.textContent = `${msg.progress}% — ${msg.message || ""}`;
+      }
+      if (msg.status === "COMPLETED") {
+        es.close();
+        const done = await api(`/api/jobs/${job.job_id}`);
+        await finishImport(done.result);
+        resolve();
+      } else if (msg.status === "FAILED") {
+        es.close();
+        reject(new Error(msg.message || "Import job failed"));
+      }
+    };
+    es.onerror = async () => {
+      es.close();
+      try {
+        const done = await api(`/api/jobs/${job.job_id}`);
+        if (done.status === "COMPLETED" && done.result) {
+          await finishImport(done.result);
+          resolve();
+        } else if (done.status === "FAILED") {
+          reject(new Error(done.error || "Import failed"));
+        }
+      } catch (err) {
+        reject(err);
+      }
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1023,6 +1094,38 @@ End`;
     const f = new File([sampleCsv], "demo_steel_eaf.csv", { type: "text/csv" });
     await performImport("simapro", f);
   };
+
+  document.getElementById("btn-import-demo-olca-method").onclick = async () => {
+    const samplePack = JSON.stringify([
+      { "@type": "Location", "@id": "loc-us", "code": "US", "name": "United States" },
+      { "@type": "Flow", "@id": "fl-co2", "name": "Carbon dioxide, fossil", "flowType": "ELEMENTARY_FLOW", "category": "Air/unspecified", "cas": "124-38-9" },
+      { "@type": "Flow", "@id": "fl-so2", "name": "Sulfur dioxide", "flowType": "ELEMENTARY_FLOW", "category": "Air/urban air close to ground", "cas": "7446-09-5" },
+      {
+        "@type": "ImpactCategory", "@id": "pack-cc", "name": "Climate Change (Imported Pack)", "refUnit": "kg CO2 eq",
+        "impactFactors": [{ "value": 1.0, "flow": { "@id": "fl-co2" }, "unit": { "name": "kg" } }],
+      },
+      {
+        "@type": "ImpactCategory", "@id": "pack-ap", "name": "Regional Acidification (Imported Pack)", "refUnit": "kg SO2 eq",
+        "impactFactors": [{ "value": 1.25, "flow": { "@id": "fl-so2" }, "location": { "@id": "loc-us" }, "unit": { "name": "kg" } }],
+      },
+      {
+        "@type": "NwSet", "@id": "pack-nw", "name": "US Normalization & Weighting", "weightedScoreUnit": "Pt",
+        "factors": [
+          { "impactCategory": { "@id": "pack-cc" }, "normalisationFactor": 7550.0, "weightingFactor": 60.0 },
+          { "impactCategory": { "@id": "pack-ap" }, "normalisationFactor": 55.6, "weightingFactor": 40.0 },
+        ],
+      },
+      {
+        "@type": "ImpactMethod", "@id": "olca-demo-pack-v1", "name": "Imported openLCA Method Pack (Demo w/ NW Set)", "version": "1.0",
+        "impactCategories": [{ "@id": "pack-cc" }, { "@id": "pack-ap" }],
+        "nwSets": [{ "@id": "pack-nw" }],
+      },
+    ]);
+    const f = new File([samplePack], "demo_lcia_method_pack.json", { type: "application/json" });
+    await performImport("olca", f);
+  };
+
+  document.getElementById("btn-goto-flowmap").onclick = () => activateTab("datahub");
 
   // Exports
   document.getElementById("btn-export-xlsx").onclick = () => triggerExport("/api/export/xlsx", "vulcan-lca-results.xlsx");

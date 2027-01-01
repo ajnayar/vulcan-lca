@@ -332,26 +332,43 @@ async def api_import_file(
     file: UploadFile = File(...),
     project_id: Optional[str] = Form(default=None),
     library_name: Optional[str] = Form(default=None),
+    async_job: bool = False,
 ) -> dict[str, Any]:
     mgr = _mgr(request)
     raw = await file.read()
     fname = file.filename or "upload"
     fmt_low = fmt.lower()
-    try:
+
+    def _run_import(cb=None) -> dict[str, Any]:
         if fmt_low == "ecospold2":
-            res = import_ecospold2(mgr, raw, fname, target_project_id=project_id, library_name=library_name or None)
+            res = import_ecospold2(mgr, raw, fname, target_project_id=project_id, library_name=library_name or None, progress_cb=cb)
         elif fmt_low in ("olca", "openlca", "jsonld"):
-            res = import_olca_jsonld(mgr, raw, fname, target_project_id=project_id, library_name=library_name or None)
+            res = import_olca_jsonld(mgr, raw, fname, target_project_id=project_id, library_name=library_name or None, progress_cb=cb)
         elif fmt_low in ("simapro", "simapro-csv"):
+            if cb:
+                cb(30.0, f"Parsing SimaPro CSV {fname}...")
             res = import_simapro_csv(mgr, raw, fname, target_project_id=project_id, library_name=library_name or None)
+            if cb:
+                cb(100.0, "Import completed")
         elif fmt_low in ("ilcd", "epd"):
+            if cb:
+                cb(30.0, f"Parsing ILCD/EPD XML {fname}...")
             res = import_ilcd_xml(mgr, raw, fname, target_project_id=project_id, library_name=library_name or None)
+            if cb:
+                cb(100.0, "Import completed")
         else:
-            raise HTTPException(status_code=400, detail=f"Unsupported import format '{fmt}'")
+            raise ValueError(f"Unsupported import format '{fmt}'")
         GLOBAL_LU_CACHE.clear()
         return res
-    except HTTPException:
-        raise
+
+    if async_job:
+        job = GLOBAL_JOB_MANAGER.submit(f"import-{fmt_low}", _run_import)
+        return {"job_id": job.id, "status": job.status}
+
+    try:
+        return _run_import()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Import failed: {exc}") from exc
 

@@ -41,7 +41,7 @@
           <input id="fu-amount-input" type="number" step="any" min="0.0001" value="1" />
         </label>
         <label class="ribbon-field ribbon-wide">
-          <span>LCIA Method (27 Built-in + Custom)</span>
+          <span>LCIA Method (32 Built-in + Custom)</span>
           <select id="method-select"></select>
         </label>
         <label class="ribbon-field ribbon-md">
@@ -167,6 +167,19 @@
             </div>
             <div id="chart-norm" class="chart-box chart-tall"></div>
           </div>
+        </div>
+
+        <div id="uncharacterized-panel" class="panel mt-16 hidden">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Uncharacterized Elementary Flows Diagnostic</h2>
+              <p class="panel-sub" id="uncharacterized-sub">Elementary inventory flows not covered by the active LCIA method or toggled off</p>
+            </div>
+            <div class="panel-toolbar">
+              <button id="btn-goto-flowmap" class="btn btn-subtle btn-sm">Open Flow-Mapping Workbench →</button>
+            </div>
+          </div>
+          <div id="uncharacterized-table-container" class="table-scroll table-compact"></div>
         </div>
 
         <div class="panel mt-16">
@@ -416,12 +429,75 @@
 
       <!-- TAB 6: DATA HUB, IMPORTERS, FLOW MAPPING & LCIA METHODS -->
       <section id="tab-datahub" class="tab-panel">
+        <div class="panel" style="margin-bottom:16px">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Free &amp; Open Public LCI / LCIA Database Directory ($0 License, Lightweight Local Footprint)</h2>
+              <p class="panel-sub">Download authoritative government &amp; open-science databases locally and drop them into the bulk importer below</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr><th>Database / Pack</th><th>Maintainer</th><th>Coverage</th><th>Approx. Size</th><th>Update Cadence</th><th>Import Format in VU.LCA.N</th><th>Source</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>USLCI (Federal LCA Commons)</strong></td>
+                  <td>US DOE / NREL, EPA, USDA</td>
+                  <td>US energy, fuels, materials, transport, agriculture</td>
+                  <td class="num">~30–150 MB</td>
+                  <td>Quarterly</td>
+                  <td><span class="pill pill-ok">openLCA JSON-LD (.zip)</span></td>
+                  <td><a href="https://www.lcacommons.gov/" target="_blank" rel="noopener">lcacommons.gov ↗</a></td>
+                </tr>
+                <tr>
+                  <td><strong>ÖKOBAUDAT</strong></td>
+                  <td>German Federal Ministry (BBSR)</td>
+                  <td>EN 15804+A2 building &amp; construction EPDs</td>
+                  <td class="num">~20–60 MB</td>
+                  <td>1–2× / year</td>
+                  <td><span class="pill pill-ok">ILCD / EPD XML (.zip)</span></td>
+                  <td><a href="https://www.oekobaudat.de/en.html" target="_blank" rel="noopener">oekobaudat.de ↗</a></td>
+                </tr>
+                <tr>
+                  <td><strong>Agribalyse 3.2 Core</strong></td>
+                  <td>ADEME / INRAE (France)</td>
+                  <td>Food, agriculture &amp; packaging (standalone free edition)</td>
+                  <td class="num">~50–150 MB</td>
+                  <td>Every 1–2 yrs</td>
+                  <td><span class="pill pill-ok">openLCA JSON-LD / SimaPro CSV</span></td>
+                  <td><a href="https://nexus.openlca.org/database/Agribalyse" target="_blank" rel="noopener">openLCA Nexus ↗</a></td>
+                </tr>
+                <tr>
+                  <td><strong>openLCA LCIA Methods Pack</strong></td>
+                  <td>GreenDelta (Free Pack)</td>
+                  <td>100k+ CFs for EF 3.1, ReCiPe 2016, TRACI, IPCC, AWARE, CML</td>
+                  <td class="num">~40–100 MB</td>
+                  <td>Periodic</td>
+                  <td><span class="pill pill-stage-A1-A3">openLCA JSON-LD (.zip)</span></td>
+                  <td><a href="https://nexus.openlca.org/database/openLCA%20LCIA%20Methods" target="_blank" rel="noopener">openLCA Nexus ↗</a></td>
+                </tr>
+                <tr>
+                  <td><strong>ecoinvent v3.x (Bring Your Own License)</strong></td>
+                  <td>ecoinvent Association</td>
+                  <td>27,000+ global industrial LCI datasets (paid / academic)</td>
+                  <td class="num">~250 MB–1 GB</td>
+                  <td>Annual</td>
+                  <td><span class="pill pill-ro">EcoSpold2 (.zip / .spold)</span></td>
+                  <td><a href="https://ecoinvent.org/" target="_blank" rel="noopener">ecoinvent.org ↗</a></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="grid-2col">
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">LCI / LCIA Multi-Format Importer</h2>
-                <p class="panel-sub">Import EcoSpold2 (ecoinvent v3.x), openLCA JSON-LD, SimaPro CSV, or ILCD / EN 15804 EPD XML</p>
+                <h2 class="panel-title">Bulk Streaming LCI / LCIA Multi-Format Importer</h2>
+                <p class="panel-sub">Import EcoSpold2 (ecoinvent v3.x), openLCA JSON-LD (USLCI / Agribalyse / LCIA Method Packs), SimaPro CSV, or ILCD / EPD XML</p>
               </div>
             </div>
             <form id="import-form" class="import-form">
@@ -430,9 +506,9 @@
                   <span>Source Format</span>
                   <select id="import-format">
                     <option value="ecospold2">EcoSpold2 (.spold / .xml / .zip — ecoinvent 3.x)</option>
-                    <option value="olca">openLCA JSON-LD (.zip / .json — Processes &amp; LCIA Methods)</option>
+                    <option value="olca">openLCA JSON-LD (.zip / .json — USLCI, Agribalyse &amp; LCIA Method Packs)</option>
                     <option value="simapro">SimaPro CSV (.csv — Processes &amp; Parameters)</option>
-                    <option value="ilcd">ILCD / EN 15804 EPD XML (.xml / .zip)</option>
+                    <option value="ilcd">ILCD / EN 15804 EPD XML (.xml / .zip — ÖKOBAUDAT)</option>
                   </select>
                 </label>
                 <label class="ribbon-field">
@@ -446,7 +522,7 @@
               <div class="form-row" id="import-lib-name-row" style="display:none">
                 <label class="ribbon-field" style="width:100%">
                   <span>New Reference Library Name</span>
-                  <input id="import-lib-name" type="text" placeholder="e.g., ecoinvent 3.10 Cut-Off" />
+                  <input id="import-lib-name" type="text" placeholder="e.g., USLCI 2026 Q4 or ecoinvent 3.13 Cut-Off" />
                 </label>
               </div>
               <div class="form-row">
@@ -456,9 +532,14 @@
                 </label>
               </div>
               <div class="form-actions">
-                <button type="submit" class="btn btn-primary">Import Dataset</button>
-                <button type="button" id="btn-import-demo-spold" class="btn btn-subtle">Test Built-In EcoSpold2 Sample</button>
-                <button type="button" id="btn-import-demo-simapro" class="btn btn-subtle">Test Built-In SimaPro CSV Sample</button>
+                <button type="submit" class="btn btn-primary">Import Dataset (Bulk SSE)</button>
+                <button type="button" id="btn-import-demo-spold" class="btn btn-subtle">Test EcoSpold2</button>
+                <button type="button" id="btn-import-demo-simapro" class="btn btn-subtle">Test SimaPro CSV</button>
+                <button type="button" id="btn-import-demo-olca-method" class="btn btn-subtle">Test LCIA Method Pack</button>
+              </div>
+              <div id="import-progress-wrap" class="progress-wrap hidden" style="padding:8px 0 0;border:none">
+                <div class="progress-track"><div id="import-progress-bar" class="progress-fill" style="width:0%"></div></div>
+                <span id="import-progress-label" class="progress-label">Ready</span>
               </div>
               <div id="import-result-box" class="import-result hidden"></div>
             </form>
@@ -492,12 +573,12 @@
         <div class="panel mt-16">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">LCIA Method Catalog (27 Standardized Frameworks + Custom Authoring)</h2>
-              <p class="panel-sub">Browse Multi-Issue, Single-Issue, and Regional/Sector/Monetary characterization models</p>
+              <h2 class="panel-title">LCIA Method Catalog (32 Standardized Frameworks + Custom Authoring)</h2>
+              <p class="panel-sub">Browse Multi-Issue (Midpoint &amp; Endpoint I/H/E), Single-Issue, and Regional/Sector/Monetary characterization models</p>
             </div>
             <div class="panel-toolbar">
               <select id="method-catalog-filter">
-                <option value="ALL">All Groups (27+)</option>
+                <option value="ALL">All Groups (32+)</option>
                 <option value="MULTI_ISSUE">Multi-Issue (Midpoint &amp; Endpoint)</option>
                 <option value="SINGLE_ISSUE">Single-Issue &amp; Specialized</option>
                 <option value="REGIONAL_SECTOR_MONETARY">Regional, Sector &amp; Monetary</option>

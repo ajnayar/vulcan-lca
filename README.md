@@ -12,10 +12,11 @@
   - `registry.db` holds canonical elementary/product flows, 27+ LCIA methods, global parameters, and cross-database flow mappings.
   - `libraries/*.sqlite` stores immutable Reference LCI Libraries (e.g., starter pack, ecoinvent imports).
   - `projects/*.sqlite` stores lightweight editable foreground project models referencing background libraries.
-- **27 Built-in LCIA Methods + Custom Method Authoring + LT/no-LT & Biogenic Toggles**:
-  - **Multi-Issue**: EF 3.1, EF 3.0, ReCiPe 2016 Midpoint (H / I / E), ReCiPe 2016 Endpoint (H/A), TRACI 2.2 (Regionalized), TRACI 2.1, IMPACT World+ v2.1, CML-IA v4.8, ILCD 2011 Midpoint+, IMPACT 2002+.
-  - **Single-Issue & Specialized**: IPCC 2021 AR6 (GWP 100, GWP 20, GWP 500, GTP 100), AWARE v1.2 (regionalized water scarcity), USEtox 2, Cumulative Energy Demand (CED), Cumulative Exergy Demand (CExD), MarILCA (marine plastics), Crustal Scarcity Indicator (CSI).
+- **32 Built-in LCIA Methods + Custom Method Authoring + LT/no-LT, Biogenic & Flow-Coverage Diagnostics**:
+  - **Multi-Issue**: EF 3.1, EF 3.0, ReCiPe 2016 Midpoint (H / I / E), ReCiPe 2016 Endpoint (H/A, I/A, E/A), TRACI 2.2 (Regionalized), TRACI 2.1, IMPACT World+ v2.1, CML-IA v4.8, ILCD 2011 Midpoint+, IMPACT 2002+ (14-category Midpoint & 4-area Endpoint).
+  - **Single-Issue & Specialized**: IPCC 2021 AR6 (GWP 20/100/500 & GTP 20/100/500), AWARE v1.2 (regionalized water scarcity), USEtox 2, Cumulative Energy Demand (CED), Cumulative Exergy Demand (CExD), MarILCA (marine plastics), Crustal Scarcity Indicator (CSI).
   - **Regional, Sector-Specific & Monetary**: EN 15804+A2 / ISO 21930 (EPD), Ecological Scarcity 2021 (Swiss UBP), BEES+ (NIST), Environmental Prices (CE Delft EUR), EPS 2020d (ELU).
+  - **Uncharacterized Elementary Flow Diagnostic**: Automatically reports exact characterization coverage % and flags any inventory emissions lacking CFs or excluded by `no-LT` / `Biogenic C OFF` toggles.
 - **Analytics & Visualizations**:
   - Interactive GaBi-style **Process Plan Flowsheet Canvas** (pan/zoom, drag-to-arrange, port-to-port wiring) synchronized with a SimaPro-style **Tabular Exchange/Formula/DQI Editor**.
   - **Interactive Sankey / Process Network** with live Cut-Off % slider, **EN 15804 A1–D Stage Breakdown**, **Pareto Hotspots & Treemap**, **Normalization/Radar/Single-Score Charts**, **Structural Path Analysis (SPA)**, **Geographic Choropleth World Map**, **Comparative LCA & Waterfall Stage Deltas**, **Parameter Sensitivity Tornado & Sweep Curves**, **Correlated Paired Monte Carlo (SSE async jobs)**, and **ISO 14044 Pedigree DQI**.

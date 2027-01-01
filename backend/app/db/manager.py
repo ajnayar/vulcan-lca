@@ -491,6 +491,86 @@ class LayeredWorkspaceManager:
                         ),
                     )
 
+    def bulk_upsert_processes(
+        self,
+        db_path: Path,
+        processes: list[dict[str, Any]],
+        library_id: Optional[str] = None,
+        progress_cb: Optional[Any] = None,
+    ) -> None:
+        """High-throughput single-transaction batch insert for large LCI libraries (USLCI, ecoinvent, Agribalyse)."""
+        if not processes:
+            return
+        total = len(processes)
+        with self.layer_conn(db_path) as conn:
+            conn.execute("PRAGMA synchronous = NORMAL;")
+            for idx, proc in enumerate(processes):
+                conn.execute(
+                    """
+                    INSERT INTO processes (
+                        id, name, category, location, stage, library_id, is_system_process,
+                        allocation_method, description, canvas_x, canvas_y, subsystem
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        name=excluded.name, category=excluded.category, location=excluded.location,
+                        stage=excluded.stage, is_system_process=excluded.is_system_process,
+                        allocation_method=excluded.allocation_method, description=excluded.description,
+                        canvas_x=excluded.canvas_x, canvas_y=excluded.canvas_y, subsystem=excluded.subsystem
+                    """,
+                    (
+                        proc["id"],
+                        proc["name"],
+                        proc.get("category", "General"),
+                        proc.get("location", "GLO"),
+                        proc.get("stage", "A1-A3"),
+                        library_id if library_id is not None else proc.get("library_id"),
+                        1 if proc.get("is_system_process") else 0,
+                        proc.get("allocation_method", "NONE"),
+                        proc.get("description", ""),
+                        float(proc.get("canvas_x", 100.0)),
+                        float(proc.get("canvas_y", 100.0)),
+                        proc.get("subsystem", ""),
+                    ),
+                )
+                if "exchanges" in proc:
+                    conn.execute("DELETE FROM exchanges WHERE process_id = ?", (proc["id"],))
+                    ex_rows = [
+                        (
+                            ex.get("id") or f"ex-{uuid.uuid4().hex[:10]}",
+                            proc["id"],
+                            ex["flow_id"],
+                            ex.get("flow_type", "PRODUCT"),
+                            ex.get("direction", "INPUT"),
+                            float(ex.get("amount", 0.0)),
+                            ex.get("formula", ""),
+                            ex.get("unit", "kg"),
+                            1 if ex.get("is_reference") else 0,
+                            1 if ex.get("is_avoided") else 0,
+                            ex.get("default_provider_id"),
+                            ex.get("allocation_factor"),
+                            ex.get("price_per_unit"),
+                            ex.get("mass_per_unit"),
+                            ex.get("energy_per_unit"),
+                            json.dumps(ex.get("uncertainty") or {}),
+                            ex.get("comment", ""),
+                        )
+                        for ex in proc["exchanges"]
+                    ]
+                    if ex_rows:
+                        conn.executemany(
+                            """
+                            INSERT INTO exchanges (
+                                id, process_id, flow_id, flow_type, direction, amount, formula,
+                                unit, is_reference, is_avoided, default_provider_id,
+                                allocation_factor, price_per_unit, mass_per_unit, energy_per_unit,
+                                uncertainty_json, comment
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            ex_rows,
+                        )
+                if progress_cb and (idx % max(1, total // 20) == 0 or idx == total - 1):
+                    progress_cb(60.0 + ((idx + 1) / total) * 38.0, f"Persisting process {idx + 1}/{total}")
+
     def update_process_layout(self, project_id: str, process_id: str, x: float, y: float, subsystem: Optional[str] = None) -> bool:
         proj_path = self.get_project_path(project_id)
         if not proj_path:

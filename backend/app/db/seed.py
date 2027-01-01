@@ -51,7 +51,7 @@ def seed_workspace_if_empty(manager: LayeredWorkspaceManager) -> None:
         manager.get_project(pid) is not None
         for pid in ("proj-vulcan-showcase", "proj-construction-epd", "proj-energy-transition")
     )
-    if len(existing_methods) >= 27 and has_all_projects:
+    if len(existing_methods) >= 32 and has_all_projects:
         return
 
     # 1. Canonical Flows (Elementary + Product + Waste + Extended Construction & Energy)

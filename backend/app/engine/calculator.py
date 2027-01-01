@@ -620,6 +620,55 @@ def calculate_lca(manager: LayeredWorkspaceManager, req: CalculationRequest) -> 
     # 6. Impact-weighted Pedigree DQI
     dqi = _compute_impact_weighted_dqi(system, s, proc_direct.get(selected_cat_id, {}))
 
+    # 7. Uncharacterized Elementary Flow Coverage Diagnostic
+    characterized_fids: set[str] = set()
+    for cid, fdict in flow_impacts.items():
+        for fid, imp in fdict.items():
+            if abs(imp) > 1e-18:
+                characterized_fids.add(fid)
+
+    uncharacterized_flows: list[dict[str, Any]] = []
+    # Also detect inventory flows skipped explicitly by no-LT or Biogenic OFF
+    all_raw_fids: dict[str, dict[str, Any]] = {}
+    for p_idx, scale in enumerate(s):
+        if abs(scale) < 1e-15:
+            continue
+        for b in system.biosphere_by_proc[p_idx]:
+            fid = b["flow_id"]
+            rec = all_raw_fids.setdefault(
+                fid,
+                {
+                    "flow_id": fid,
+                    "flow_name": b["flow_name"],
+                    "compartment": b["compartment"],
+                    "sub_compartment": b["sub_compartment"],
+                    "unit": b["unit"],
+                    "is_long_term": b["is_long_term"],
+                    "amount": 0.0,
+                },
+            )
+            rec["amount"] += scale * b["amount"]
+
+    for fid, item in sorted(all_raw_fids.items(), key=lambda kv: abs(kv[1]["amount"]), reverse=True):
+        if abs(item["amount"]) < 1e-18:
+            continue
+        if fid in characterized_fids:
+            continue
+        if not req.include_long_term and item["is_long_term"]:
+            reason = "Excluded by no-LT toggle (>100y)"
+        elif not req.include_biogenic and fid in BIOGENIC_FLOW_IDS:
+            reason = "Excluded by Biogenic C OFF toggle"
+        else:
+            reason = f"No CF defined in {method['name']}"
+        uncharacterized_flows.append({**item, "reason": reason})
+
+    total_active_flows = sum(1 for v in all_raw_fids.values() if abs(v["amount"]) > 1e-18)
+    flow_coverage_pct = (
+        round((len(characterized_fids) / total_active_flows) * 100.0, 1)
+        if total_active_flows > 0
+        else 100.0
+    )
+
     target_proc = system.processes[req.target_process_id]
     return {
         "meta": {
@@ -655,6 +704,8 @@ def calculate_lca(manager: LayeredWorkspaceManager, req: CalculationRequest) -> 
         "warnings": {
             "unlinked_exchanges": system.unlinked_exchanges,
             "formulas": system.formula_warnings,
+            "uncharacterized_flows": uncharacterized_flows,
+            "flow_coverage_pct": flow_coverage_pct,
         },
     }
 

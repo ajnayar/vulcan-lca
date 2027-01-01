@@ -328,60 +328,67 @@ def get_lcia_methods_catalog() -> list[dict[str, Any]]:
     methods.append(_recipe_midpoint("recipe-2016-mid-i", "I"))
     methods.append(_recipe_midpoint("recipe-2016-mid-e", "E"))
 
-    # ReCiPe 2016 Endpoint (H) — 3 damage areas + H/A Single Score
-    methods.append(
-        {
-            "id": "recipe-2016-end-h",
-            "name": "ReCiPe 2016 Endpoint (H/A)",
-            "version": "1.1",
-            "group": "MULTI_ISSUE",
-            "level": "ENDPOINT",
-            "geographic_focus": "Global",
-            "perspective": "H",
-            "supports_lt_toggle": True,
-            "supports_biogenic_toggle": False,
-            "has_normalization": True,
-            "has_weighting": True,
-            "single_score_unit": "Pt",
-            "description": "ReCiPe 2016 Endpoint damage-oriented framework (Human Health [DALY], Ecosystems [species.yr], Resources [USD2013]) with H/A weighting (400/400/200).",
-            "categories": [
-                {
-                    "id": "recipe-end-hh", "name": "Human health", "short_name": "Human Health",
-                    "unit": "DALY", "damage_area": "Human Health",
-                    "normalization_factor": 0.0238, "weighting_factor": 400.0,
-                    "factors": [
-                        _cf("ef-co2-fossil", 9.28e-7), _cf("ef-ch4-fossil", 2.76e-5), _cf("ef-n2o", 2.53e-4),
-                        _cf("ef-cf4", 6.85e-3), _cf("ef-pm25", 6.29e-4), _cf("ef-so2", 1.82e-4),
-                        _cf("ef-nox", 7.0e-5), _cf("ef-nh3", 1.51e-4), _cf("ef-pah", 1.9e-3),
-                        _cf("ef-hg-air", 4.1e-3), _cf("ef-water-consumed", 2.22e-6),
-                        _cf("ef-cd-water-lt", 8.5e-4, is_long_term=True),
-                    ],
-                },
-                {
-                    "id": "recipe-end-eco", "name": "Ecosystems", "short_name": "Ecosystems",
-                    "unit": "species.yr", "damage_area": "Ecosystems",
-                    "normalization_factor": 0.00071, "weighting_factor": 400.0,
-                    "factors": [
-                        _cf("ef-co2-fossil", 2.8e-9), _cf("ef-ch4-fossil", 8.34e-8), _cf("ef-n2o", 7.64e-7),
-                        _cf("ef-cf4", 2.07e-5), _cf("ef-so2", 2.12e-7), _cf("ef-nox", 1.15e-7),
-                        _cf("ef-nh3", 4.15e-7), _cf("ef-po4-water", 2.21e-7), _cf("ef-land-occ", 8.88e-9),
-                        _cf("ef-cu-water", 1.0e-8), _cf("ef-water-consumed", 1.35e-8),
-                        _cf("ef-zn-water-lt", 7.8e-9, is_long_term=True),
-                    ],
-                },
-                {
-                    "id": "recipe-end-res", "name": "Resources", "short_name": "Resources",
-                    "unit": "USD2013", "damage_area": "Resources",
-                    "normalization_factor": 28000.0, "weighting_factor": 200.0,
-                    "factors": [
-                        _cf("ef-energy-oil", 0.011), _cf("ef-energy-gas", 0.0078), _cf("ef-energy-coal", 0.0014),
-                        _cf("ef-ore-bauxite", 0.019), _cf("ef-ore-lithium", 0.56), _cf("ef-ore-cobalt", 1.82),
-                        _cf("ef-ore-nickel", 0.72), _cf("ef-ore-copper", 0.23),
-                    ],
-                },
-            ],
-        }
-    )
+    # ReCiPe 2016 Endpoint across all 3 cultural perspectives (H/A, I/A, E/A)
+    for persp, mid, w_hh, w_eco, w_res, hh_scale, lt_scale, p_desc in [
+        ("H", "recipe-2016-end-h", 400.0, 400.0, 200.0, 1.0, 1.0, "Hierarchist consensus 100-yr perspective (weighting 400/400/200)."),
+        ("I", "recipe-2016-end-i", 550.0, 250.0, 200.0, 0.35, 0.05, "Individualist optimistic 20-yr perspective (weighting 550/250/200)."),
+        ("E", "recipe-2016-end-e", 300.0, 500.0, 200.0, 4.1, 1.85, "Egalitarian precautionary 1000-yr perspective (weighting 300/500/200)."),
+    ]:
+        methods.append(
+            {
+                "id": mid,
+                "name": f"ReCiPe 2016 Endpoint ({persp}/A)",
+                "version": "1.1",
+                "group": "MULTI_ISSUE",
+                "level": "ENDPOINT",
+                "geographic_focus": "Global",
+                "perspective": persp,
+                "supports_lt_toggle": True,
+                "supports_biogenic_toggle": False,
+                "has_normalization": True,
+                "has_weighting": True,
+                "single_score_unit": "Pt",
+                "description": f"ReCiPe 2016 Endpoint damage-oriented framework (Human Health [DALY], Ecosystems [species.yr], Resources [USD2013]) — {p_desc}",
+                "categories": [
+                    {
+                        "id": f"{mid}-hh", "name": "Human health", "short_name": "Human Health",
+                        "unit": "DALY", "damage_area": "Human Health",
+                        "normalization_factor": 0.0238, "weighting_factor": w_hh,
+                        "factors": [
+                            _cf("ef-co2-fossil", 9.28e-7 * hh_scale), _cf("ef-ch4-fossil", 2.76e-5 * hh_scale),
+                            _cf("ef-n2o", 2.53e-4 * hh_scale), _cf("ef-cf4", 6.85e-3 * hh_scale),
+                            _cf("ef-pm25", 6.29e-4), _cf("ef-so2", 1.82e-4),
+                            _cf("ef-nox", 7.0e-5), _cf("ef-nh3", 1.51e-4), _cf("ef-pah", 1.9e-3),
+                            _cf("ef-hg-air", 4.1e-3), _cf("ef-water-consumed", 2.22e-6),
+                            _cf("ef-cd-water-lt", 8.5e-4 * lt_scale, is_long_term=True),
+                        ],
+                    },
+                    {
+                        "id": f"{mid}-eco", "name": "Ecosystems", "short_name": "Ecosystems",
+                        "unit": "species.yr", "damage_area": "Ecosystems",
+                        "normalization_factor": 0.00071, "weighting_factor": w_eco,
+                        "factors": [
+                            _cf("ef-co2-fossil", 2.8e-9 * hh_scale), _cf("ef-ch4-fossil", 8.34e-8 * hh_scale),
+                            _cf("ef-n2o", 7.64e-7 * hh_scale), _cf("ef-cf4", 2.07e-5 * hh_scale),
+                            _cf("ef-so2", 2.12e-7), _cf("ef-nox", 1.15e-7),
+                            _cf("ef-nh3", 4.15e-7), _cf("ef-po4-water", 2.21e-7), _cf("ef-land-occ", 8.88e-9),
+                            _cf("ef-cu-water", 1.0e-8), _cf("ef-water-consumed", 1.35e-8),
+                            _cf("ef-zn-water-lt", 7.8e-9 * lt_scale, is_long_term=True),
+                        ],
+                    },
+                    {
+                        "id": f"{mid}-res", "name": "Resources", "short_name": "Resources",
+                        "unit": "USD2013", "damage_area": "Resources",
+                        "normalization_factor": 28000.0, "weighting_factor": w_res,
+                        "factors": [
+                            _cf("ef-energy-oil", 0.011), _cf("ef-energy-gas", 0.0078), _cf("ef-energy-coal", 0.0014),
+                            _cf("ef-ore-bauxite", 0.019), _cf("ef-ore-lithium", 0.56), _cf("ef-ore-cobalt", 1.82),
+                            _cf("ef-ore-nickel", 0.72), _cf("ef-ore-copper", 0.23),
+                        ],
+                    },
+                ],
+            }
+        )
 
     # TRACI 2.2 (Regionalized US EPA) and TRACI 2.1
     for ver, mid, regional in [("2.2", "traci-2.2", True), ("2.1", "traci-2.1", False)]:
@@ -527,6 +534,40 @@ def get_lcia_methods_catalog() -> list[dict[str, Any]]:
         }
     )
 
+    methods.append(
+        {
+            "id": "impact-2002-plus-mid",
+            "name": "IMPACT 2002+ Midpoint (14 Categories)",
+            "version": "2.15",
+            "group": "MULTI_ISSUE",
+            "level": "MIDPOINT",
+            "geographic_focus": "Europe / Global",
+            "perspective": "",
+            "supports_lt_toggle": True,
+            "supports_biogenic_toggle": False,
+            "has_normalization": False,
+            "has_weighting": False,
+            "single_score_unit": "Pt",
+            "description": "Full 14 midpoint problem-oriented categories of IMPACT 2002+ prior to endpoint damage aggregation.",
+            "categories": [
+                {"id": "imp2m-gw", "name": "Global warming", "short_name": "Global Warming", "unit": "kg CO2 eq", "damage_area": "Midpoint", "factors": _ghg_cfs(25.0, 22.0, 298.0, 7390.0, 22800.0)},
+                {"id": "imp2m-carc", "name": "Carcinogens", "short_name": "Carcinogens", "unit": "kg C2H3Cl eq", "damage_area": "Midpoint", "factors": [_cf("ef-pah", 320.0), _cf("ef-cd-air", 145.0), _cf("ef-as-water-lt", 92.0, is_long_term=True)]},
+                {"id": "imp2m-ncarc", "name": "Non-carcinogens", "short_name": "Non-carc.", "unit": "kg C2H3Cl eq", "damage_area": "Midpoint", "factors": [_cf("ef-hg-air", 1850.0), _cf("ef-pb-air", 42.0), _cf("ef-cd-water-lt", 410.0, is_long_term=True)]},
+                {"id": "imp2m-ri", "name": "Respiratory inorganics", "short_name": "Resp. Inorg.", "unit": "kg PM2.5 eq", "damage_area": "Midpoint", "factors": [_cf("ef-pm25", 1.0), _cf("ef-so2", 0.078), _cf("ef-nox", 0.127), _cf("ef-nh3", 0.121)]},
+                {"id": "imp2m-ir", "name": "Ionizing radiation", "short_name": "Ionizing Rad.", "unit": "Bq C-14 eq", "damage_area": "Midpoint", "factors": [_cf("ef-radon-222", 24.0), _cf("ef-energy-uranium", 110.0)]},
+                {"id": "imp2m-od", "name": "Ozone layer depletion", "short_name": "Ozone Depl.", "unit": "kg CFC-11 eq", "damage_area": "Midpoint", "factors": [_cf("ef-cfc11", 1.0)]},
+                {"id": "imp2m-ro", "name": "Respiratory organics", "short_name": "Resp. Org.", "unit": "kg C2H4 eq", "damage_area": "Midpoint", "factors": [_cf("ef-nmvoc", 0.42), _cf("ef-ch4-fossil", 0.006)]},
+                {"id": "imp2m-aet", "name": "Aquatic ecotoxicity", "short_name": "Aquat. Ecotox.", "unit": "kg TEG water", "damage_area": "Midpoint", "factors": [_cf("ef-cu-water", 42000.0), _cf("ef-ni-water", 18000.0), _cf("ef-zn-water-lt", 24000.0, is_long_term=True)]},
+                {"id": "imp2m-tet", "name": "Terrestrial ecotoxicity", "short_name": "Terr. Ecotox.", "unit": "kg TEG soil", "damage_area": "Midpoint", "factors": [_cf("ef-pb-soil", 850.0), _cf("ef-hg-air", 19000.0), _cf("ef-cd-air", 6200.0)]},
+                {"id": "imp2m-tan", "name": "Terrestrial acid/nutri", "short_name": "Terr. Acid/Nutr.", "unit": "kg SO2 eq", "damage_area": "Midpoint", "factors": [_cf("ef-so2", 1.0), _cf("ef-nox", 5.5), _cf("ef-nh3", 13.5)]},
+                {"id": "imp2m-lo", "name": "Land occupation", "short_name": "Land Occ.", "unit": "m2 org.arable", "damage_area": "Midpoint", "factors": [_cf("ef-land-occ", 1.09)]},
+                {"id": "imp2m-aa", "name": "Aquatic acidification", "short_name": "Aquat. Acid.", "unit": "kg SO2 eq", "damage_area": "Midpoint", "factors": [_cf("ef-so2", 1.0), _cf("ef-nox", 0.70), _cf("ef-nh3", 1.88)]},
+                {"id": "imp2m-ae", "name": "Aquatic eutrophication", "short_name": "Aquat. Eutr.", "unit": "kg PO4 P-lim", "damage_area": "Midpoint", "factors": [_cf("ef-po4-water", 1.0), _cf("ef-cod-water", 0.022)]},
+                {"id": "imp2m-nre", "name": "Non-renewable energy & minerals", "short_name": "NR Energy/Min.", "unit": "MJ primary", "damage_area": "Midpoint", "factors": [_cf("ef-energy-coal", 1.0), _cf("ef-energy-gas", 1.0), _cf("ef-energy-oil", 1.0), _cf("ef-energy-uranium", 1.0), _cf("ef-ore-copper", 14.0)]},
+            ],
+        }
+    )
+
     # ------------------------------------------------------------------
     # GROUP 2: SINGLE-ISSUE & SPECIALIZED METHODS
     # ------------------------------------------------------------------
@@ -609,6 +650,46 @@ def get_lcia_methods_catalog() -> list[dict[str, Any]]:
             "description": "IPCC AR6 Global Temperature Change Potential at 100 years (end-point temperature response metric).",
             "categories": [
                 {"id": "ipcc-gtp100-total", "name": "Climate change — GTP 100", "short_name": "GTP100", "unit": "kg CO2 eq", "damage_area": "Climate", "factors": _ghg_cfs(7.5, 4.7, 233.0, 8920.0, 28200.0, include_bio=1.0, luluc=1.0)},
+            ],
+        }
+    )
+    methods.append(
+        {
+            "id": "ipcc-2021-gtp20",
+            "name": "IPCC 2021 — GTP 20 (AR6)",
+            "version": "AR6 (2021)",
+            "group": "SINGLE_ISSUE",
+            "level": "MIDPOINT",
+            "geographic_focus": "Global",
+            "perspective": "20y",
+            "supports_lt_toggle": False,
+            "supports_biogenic_toggle": True,
+            "has_normalization": False,
+            "has_weighting": False,
+            "single_score_unit": "kg CO2 eq",
+            "description": "IPCC AR6 Global Temperature Change Potential at 20 years (near-term temperature response).",
+            "categories": [
+                {"id": "ipcc-gtp20-total", "name": "Climate change — GTP 20", "short_name": "GTP20", "unit": "kg CO2 eq", "damage_area": "Climate", "factors": _ghg_cfs(67.0, 64.2, 277.0, 5660.0, 19800.0, include_bio=1.0, luluc=1.0)},
+            ],
+        }
+    )
+    methods.append(
+        {
+            "id": "ipcc-2021-gtp500",
+            "name": "IPCC 2021 — GTP 500 (AR6)",
+            "version": "AR6 (2021)",
+            "group": "SINGLE_ISSUE",
+            "level": "MIDPOINT",
+            "geographic_focus": "Global",
+            "perspective": "500y",
+            "supports_lt_toggle": False,
+            "supports_biogenic_toggle": True,
+            "has_normalization": False,
+            "has_weighting": False,
+            "single_score_unit": "kg CO2 eq",
+            "description": "IPCC AR6 Global Temperature Change Potential at 500 years (long-term climate stabilization metric).",
+            "categories": [
+                {"id": "ipcc-gtp500-total", "name": "Climate change — GTP 500", "short_name": "GTP500", "unit": "kg CO2 eq", "damage_area": "Climate", "factors": _ghg_cfs(1.8, 0.9, 64.0, 11800.0, 36900.0, include_bio=1.0, luluc=1.0)},
             ],
         }
     )

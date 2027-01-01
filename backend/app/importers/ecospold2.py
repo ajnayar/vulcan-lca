@@ -174,6 +174,7 @@ def import_ecospold2(
     filename: str,
     target_project_id: Optional[str] = None,
     library_name: Optional[str] = None,
+    progress_cb: Optional[Any] = None,
 ) -> dict[str, Any]:
     """Import EcoSpold2 .spold, .xml, or .zip archive into a Reference Library or Project Foreground."""
     mapper = FlowMapper(manager, "EcoSpold2 (ecoinvent)")
@@ -181,9 +182,12 @@ def import_ecospold2(
 
     if filename.lower().endswith(".zip") or zipfile.is_zipfile(io.BytesIO(raw_bytes)):
         with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
-            for member in zf.namelist():
-                if member.lower().endswith((".spold", ".xml")) and not member.startswith("__MACOSX"):
-                    all_procs.extend(_parse_single_spold(zf.read(member), mapper))
+            members = [m for m in zf.namelist() if m.lower().endswith((".spold", ".xml")) and not m.startswith("__MACOSX")]
+            total_m = max(1, len(members))
+            for idx, member in enumerate(members):
+                all_procs.extend(_parse_single_spold(zf.read(member), mapper))
+                if progress_cb and (idx % max(1, total_m // 15) == 0 or idx == total_m - 1):
+                    progress_cb(5.0 + ((idx + 1) / total_m) * 50.0, f"Parsed {idx + 1}/{total_m} EcoSpold2 datasets")
     else:
         all_procs.extend(_parse_single_spold(raw_bytes, mapper))
 
@@ -198,8 +202,7 @@ def import_ecospold2(
             description=f"Imported EcoSpold2 library from {filename}",
             is_readonly=True,
         )
-        for p in all_procs:
-            manager.upsert_process(db_path, p, library_id=lib_id)
+        manager.bulk_upsert_processes(db_path, all_procs, library_id=lib_id, progress_cb=progress_cb)
         if target_project_id:
             manager.link_library_to_project(target_project_id, lib_id)
     elif target_project_id:
@@ -209,7 +212,10 @@ def import_ecospold2(
         for idx, p in enumerate(all_procs):
             p["canvas_x"] = 120 + (idx % 4) * 280
             p["canvas_y"] = 120 + (idx // 4) * 160
-            manager.upsert_process(proj_path, p, library_id=None)
+        manager.bulk_upsert_processes(proj_path, all_procs, library_id=None, progress_cb=progress_cb)
+
+    if progress_cb:
+        progress_cb(100.0, "Import completed")
 
     return {
         "format": "EcoSpold2",

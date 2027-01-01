@@ -56,9 +56,9 @@ class TestVulcanCoreAndEngine(unittest.TestCase):
         self.assertAlmostEqual(convert_amount(500.0, "g", "kg"), 0.5, places=6)
         self.assertAlmostEqual(evaluate_formula("1.06 * (1 - pcr) + sqrt(4)", {"pcr": 0.72}), 1.06 * 0.28 + 2.0, places=6)
 
-    def test_all_27_lcia_methods_seeded_and_solvable(self) -> None:
+    def test_all_32_lcia_methods_seeded_and_solvable(self) -> None:
         methods = self.mgr.list_lcia_methods()
-        self.assertGreaterEqual(len(methods), 27)
+        self.assertGreaterEqual(len(methods), 32)
         for m in methods:
             target = "fg-pet-bottle" if m["id"] == "marilca-1.0" else "fg-ev-battery-1kwh"
             res = calculate_lca(
@@ -360,6 +360,50 @@ class TestVulcanCoreAndEngine(unittest.TestCase):
         self.assertEqual(r_olca["processes_imported"], len(parsed))
         r_sp = import_simapro_csv(self.mgr, sp_csv.encode(), "roundtrip.csv", target_project_id=proj["id"])
         self.assertGreaterEqual(r_sp["processes_imported"], 5)
+
+    def test_uncharacterized_flows_diagnostic(self) -> None:
+        # Single-issue IPCC GWP100 will leave non-GHG emissions uncharacterized
+        res = calculate_lca(
+            self.mgr,
+            CalculationRequest(
+                project_id="proj-vulcan-showcase",
+                target_process_id="fg-ev-battery-1kwh",
+                method_id="ipcc-2021-gwp100",
+                include_long_term=False,
+            ),
+        )
+        warnings = res["warnings"]
+        self.assertIn("uncharacterized_flows", warnings)
+        self.assertGreater(len(warnings["uncharacterized_flows"]), 0)
+        self.assertLess(warnings["flow_coverage_pct"], 100.0)
+        reasons = {f["reason"] for f in warnings["uncharacterized_flows"]}
+        self.assertTrue(any("no-LT" in r for r in reasons))
+
+    def test_olca_lcia_method_pack_zip_with_nw_set(self) -> None:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("locations/us.json", json.dumps({"@type": "Location", "@id": "loc-us", "code": "US"}))
+            zf.writestr("flows/co2.json", json.dumps({"@type": "Flow", "@id": "fl-1", "name": "Carbon dioxide, fossil", "flowType": "ELEMENTARY_FLOW", "category": "Air/unspecified"}))
+            zf.writestr("lcia_categories/cat1.json", json.dumps({
+                "@type": "ImpactCategory", "@id": "zip-cat-1", "name": "ZIP Climate", "refUnit": "kg CO2 eq",
+                "impactFactors": [{"value": 1.0, "flow": {"@id": "fl-1"}, "location": {"@id": "loc-us"}, "unit": {"name": "kg"}}],
+            }))
+            zf.writestr("nw_sets/nw1.json", json.dumps({
+                "@type": "NwSet", "@id": "zip-nw-1", "weightedScoreUnit": "Pt",
+                "factors": [{"impactCategory": {"@id": "zip-cat-1"}, "normalisationFactor": 8000.0, "weightingFactor": 100.0}],
+            }))
+            zf.writestr("lcia_methods/m1.json", json.dumps({
+                "@type": "ImpactMethod", "@id": "zip-method-1", "name": "Zipped LCIA Method Pack",
+                "impactCategories": [{"@id": "zip-cat-1"}], "nwSets": [{"@id": "zip-nw-1"}],
+            }))
+        out = import_olca_jsonld(self.mgr, buf.getvalue(), "pack.zip")
+        self.assertEqual(out["methods_imported"], 1)
+        m = self.mgr.get_lcia_method("zip-method-1")
+        self.assertIsNotNone(m)
+        assert m is not None
+        self.assertTrue(m["has_normalization"])
+        self.assertTrue(m["has_weighting"])
+        self.assertEqual(m["categories"][0]["normalization_factor"], 8000.0)
 
 
 if __name__ == "__main__":
