@@ -91,6 +91,7 @@ function currentCalcPayload(extra = {}) {
     amount: parseFloat(document.getElementById("fu-amount-input").value) || 1.0,
     method_id: document.getElementById("method-select").value,
     allocation_method: alloc,
+    system_boundary: document.getElementById("boundary-select")?.value || "CRADLE_TO_CRADLE",
     include_long_term: document.getElementById("toggle-lt").checked,
     include_biogenic: document.getElementById("toggle-biogenic").checked,
     cutoff_percent: parseFloat(document.getElementById("cutoff-slider").value) || 1.0,
@@ -278,6 +279,10 @@ async function loadProjectWorkspace(projectId) {
     state.methodId = proj.default_method_id;
     document.getElementById("method-select").value = proj.default_method_id;
   }
+  const boundSel = document.getElementById("boundary-select");
+  if (boundSel) {
+    boundSel.value = proj?.system_boundary || "CRADLE_TO_CRADLE";
+  }
 
   // Default comparison variants
   state.compareSelectedIds = scenarios.slice(0, 3).map((s) => s.id);
@@ -443,6 +448,8 @@ function renderEmptyCalculationState(proj) {
   if (focalBadge) focalBadge.textContent = "—";
 }
 
+let _calcSeq = 0;
+
 async function runCalculation() {
   if (!state.activeProjectId) return;
   const targetId = document.getElementById("target-process-select").value;
@@ -451,13 +458,15 @@ async function runCalculation() {
     return;
   }
   state.targetProcessId = targetId;
+  const seq = ++_calcSeq;
   try {
     const res = await api("/api/calculate", { method: "POST", body: JSON.stringify(currentCalcPayload()) });
+    if (seq !== _calcSeq) return;
     state.lastCalc = res;
     state.selectedCategoryId = res.meta.selected_category_id;
     renderCalculationViews(res);
   } catch (err) {
-    showStatus(`Calculation failed: ${err.message}`, true);
+    if (seq === _calcSeq) showStatus(`Calculation failed: ${err.message}`, true);
   }
 }
 
@@ -473,7 +482,7 @@ function renderCalculationViews(res) {
     <div class="kpi-card">
       <div class="kpi-label">${focalCat ? focalCat.name : "Primary Impact"}</div>
       <div class="kpi-value">${focalCat ? fmtNum(focalCat.characterized) : "—"}<span class="kpi-unit">${focalCat ? focalCat.unit : ""}</span></div>
-      <div class="kpi-foot">${res.meta.include_long_term ? "LT (>100y) ON" : "no-LT"} · ${res.meta.include_biogenic ? "Biogenic ON" : "Biogenic OFF"}</div>
+      <div class="kpi-foot">${escHtml(res.meta.system_boundary_label || "Cradle-to-Cradle")} · ${res.meta.include_long_term ? "LT ON" : "no-LT"} · ${res.meta.include_biogenic ? "Biogenic ON" : "Biogenic OFF"}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Weighted Single Score</div>
@@ -590,6 +599,7 @@ async function runComparison() {
     body: JSON.stringify({
       project_id: state.activeProjectId,
       method_id: document.getElementById("method-select").value,
+      system_boundary: document.getElementById("boundary-select")?.value || "CRADLE_TO_CRADLE",
       include_long_term: document.getElementById("toggle-lt").checked,
       include_biogenic: document.getElementById("toggle-biogenic").checked,
       variants: chosen,
@@ -616,6 +626,7 @@ async function runSensitivityAnalysis() {
       amount: parseFloat(document.getElementById("fu-amount-input").value) || 1.0,
       method_id: document.getElementById("method-select").value,
       category_id: state.selectedCategoryId,
+      system_boundary: document.getElementById("boundary-select")?.value || "CRADLE_TO_CRADLE",
       include_long_term: document.getElementById("toggle-lt").checked,
       include_biogenic: document.getElementById("toggle-biogenic").checked,
       perturbation_pct: pct,
@@ -650,6 +661,7 @@ async function runMonteCarloSSE() {
     amount: parseFloat(document.getElementById("fu-amount-input").value) || 1.0,
     compare_amount: parseFloat(document.getElementById("fu-amount-input").value) || 1.0,
     method_id: document.getElementById("method-select").value,
+    system_boundary: document.getElementById("boundary-select")?.value || "CRADLE_TO_CRADLE",
     iterations: parseInt(document.getElementById("mc-iterations-input").value, 10) || 200,
     seed: 42,
     include_long_term: document.getElementById("toggle-lt").checked,
@@ -874,6 +886,18 @@ function buildMethodOptionsHtml(selectedMethodId) {
     .join("");
 }
 
+function buildBoundaryOptionsHtml(selectedBoundary) {
+  const opts = [
+    ["CRADLE_TO_CRADLE", "Cradle-to-Cradle (A1–D + Module D Credits)"],
+    ["CRADLE_TO_GRAVE", "Cradle-to-Grave (A1–C4, Excl. Module D)"],
+    ["CRADLE_TO_SITE", "Cradle-to-Site / Delivery (A1–A5)"],
+    ["CRADLE_TO_GATE", "Cradle-to-Gate (A1–A3 Production Only)"],
+    ["GATE_TO_GATE", "Gate-to-Gate (Foreground Operations Only)"],
+  ];
+  const cur = selectedBoundary || "CRADLE_TO_CRADLE";
+  return opts.map(([val, label]) => `<option value="${val}" ${val === cur ? "selected" : ""}>${label}</option>`).join("");
+}
+
 function openNewProjectDialog() {
   const defaultLibIds = state.libraries.map((l) => l.id);
   openDialog(
@@ -881,7 +905,10 @@ function openNewProjectDialog() {
     `<form id="f-new-proj" style="display:flex;flex-direction:column;gap:10px">
       <label class="ribbon-field"><span>Project Name</span><input name="name" type="text" required placeholder="e.g., Bicycle Cradle-to-Grave LCA" /></label>
       <label class="ribbon-field"><span>Functional Unit</span><input name="fu" type="text" required placeholder="e.g., 1,000 fully functional bicycles per year" /></label>
-      <label class="ribbon-field"><span>Default LCIA Method</span><select name="default_method_id">${buildMethodOptionsHtml(state.methodId || "ef-3.1")}</select></label>
+      <div class="form-row">
+        <label class="ribbon-field"><span>System Boundary</span><select name="system_boundary">${buildBoundaryOptionsHtml("CRADLE_TO_CRADLE")}</select></label>
+        <label class="ribbon-field"><span>Default LCIA Method</span><select name="default_method_id">${buildMethodOptionsHtml(state.methodId || "ef-3.1")}</select></label>
+      </div>
       <label class="ribbon-field"><span>Description / Scope Notes</span><textarea name="desc" rows="2" placeholder="Optional study goal, system boundary, or assumptions"></textarea></label>
       <div class="ribbon-field">
         <span>Linked Background LCI Libraries (available as upstream inputs)</span>
@@ -902,6 +929,7 @@ function openNewProjectDialog() {
             name: fd.get("name"),
             functional_unit: fd.get("fu"),
             description: fd.get("desc"),
+            system_boundary: fd.get("system_boundary") || "CRADLE_TO_CRADLE",
             default_method_id: fd.get("default_method_id") || "ef-3.1",
             linked_libraries: linkedLibs,
           }),
@@ -927,7 +955,10 @@ function openProjectSettingsDialog() {
     `<form id="f-edit-proj" style="display:flex;flex-direction:column;gap:10px">
       <label class="ribbon-field"><span>Project Name</span><input name="name" type="text" required value="${escHtml(proj.name)}" /></label>
       <label class="ribbon-field"><span>Functional Unit</span><input name="fu" type="text" required value="${escHtml(proj.functional_unit || "")}" placeholder="e.g., 1,000 fully functional bicycles per year" /></label>
-      <label class="ribbon-field"><span>Default LCIA Method</span><select name="default_method_id">${buildMethodOptionsHtml(proj.default_method_id || state.methodId || "ef-3.1")}</select></label>
+      <div class="form-row">
+        <label class="ribbon-field"><span>Default System Boundary</span><select name="system_boundary">${buildBoundaryOptionsHtml(proj.system_boundary || "CRADLE_TO_CRADLE")}</select></label>
+        <label class="ribbon-field"><span>Default LCIA Method</span><select name="default_method_id">${buildMethodOptionsHtml(proj.default_method_id || state.methodId || "ef-3.1")}</select></label>
+      </div>
       <label class="ribbon-field"><span>Description / Scope Notes</span><textarea name="desc" rows="3">${escHtml(proj.description || "")}</textarea></label>
       <div class="ribbon-field">
         <span>Linked Background LCI Libraries</span>
@@ -951,6 +982,7 @@ function openProjectSettingsDialog() {
             name: fd.get("name"),
             functional_unit: fd.get("fu"),
             description: fd.get("desc"),
+            system_boundary: fd.get("system_boundary") || "CRADLE_TO_CRADLE",
             default_method_id: fd.get("default_method_id") || "ef-3.1",
             linked_libraries: linkedLibs,
           }),
@@ -1221,10 +1253,14 @@ function bindStaticEvents() {
 
   // Calculation controls
   document.getElementById("btn-run-lca").onclick = () => runCalculation();
-  document.getElementById("method-select").onchange = () => {
+  document.getElementById("method-select").onchange = async () => {
     state.methodId = document.getElementById("method-select").value;
     state.selectedCategoryId = null;
-    runCalculation();
+    await runCalculation();
+    runComparison().catch(() => {});
+  };
+  document.getElementById("boundary-select").onchange = async () => {
+    await runCalculation();
     runComparison().catch(() => {});
   };
   for (const id of ["target-process-select", "allocation-select", "toggle-lt", "toggle-biogenic"]) {

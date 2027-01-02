@@ -46,11 +46,21 @@
           <span>LCIA Method (32 Built-in + Custom)</span>
           <select id="method-select"></select>
         </label>
-        <label class="ribbon-field ribbon-md">
-          <span>Allocation</span>
+        <label class="ribbon-field ribbon-md" title="Controls which ISO 14040 / EN 15804 lifecycle stages are included in the calculation (A1–A3 Production, A4–A5 Distribution, B1–B7 Use, C1–C4 End-of-Life, Module D Recycling Credits)">
+          <span>System Boundary</span>
+          <select id="boundary-select">
+            <option value="CRADLE_TO_CRADLE">Cradle-to-Cradle (A1–D + Credits)</option>
+            <option value="CRADLE_TO_GRAVE">Cradle-to-Grave (A1–C4, No Mod. D)</option>
+            <option value="CRADLE_TO_SITE">Cradle-to-Site / Delivery (A1–A5)</option>
+            <option value="CRADLE_TO_GATE">Cradle-to-Gate (A1–A3 Production)</option>
+            <option value="GATE_TO_GATE">Gate-to-Gate (Foreground Only)</option>
+          </select>
+        </label>
+        <label class="ribbon-field ribbon-md" title="ISO 14044 rule for splitting emissions across multi-output processes that make co-products (e.g. smelter ingot + by-products). Leave on Process Default for standard modeling.">
+          <span>Allocation (Co-Products)</span>
           <select id="allocation-select">
             <option value="">Process Default</option>
-            <option value="ECONOMIC">Economic</option>
+            <option value="ECONOMIC">Economic (Revenue Value)</option>
             <option value="PHYSICAL_MASS">Physical (Mass)</option>
             <option value="PHYSICAL_ENERGY">Physical (Energy)</option>
             <option value="CAUSAL">Causal / Manual</option>

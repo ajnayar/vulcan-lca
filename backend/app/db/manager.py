@@ -53,6 +53,10 @@ class LayeredWorkspaceManager:
     def _init_registry(self) -> None:
         with self.registry_conn() as conn:
             conn.executescript(REGISTRY_SCHEMA_SQL)
+            # Idempotent migration for existing workspaces created before system_boundary was added
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(projects)").fetchall()}
+            if "system_boundary" not in cols:
+                conn.execute("ALTER TABLE projects ADD COLUMN system_boundary TEXT DEFAULT 'CRADLE_TO_CRADLE'")
 
     def _init_lci_db(self, db_path: Path) -> None:
         with self.layer_conn(db_path) as conn:
@@ -350,6 +354,7 @@ class LayeredWorkspaceManager:
         functional_unit: str = "",
         default_process_id: Optional[str] = None,
         default_method_id: Optional[str] = None,
+        system_boundary: str = "CRADLE_TO_CRADLE",
     ) -> dict[str, Any]:
         pid = project_id or f"proj-{uuid.uuid4().hex[:8]}"
         db_path = self.projects_dir / f"{pid}.sqlite"
@@ -361,14 +366,15 @@ class LayeredWorkspaceManager:
                 """
                 INSERT INTO projects (
                     id, name, description, linked_libraries_json,
-                    functional_unit, default_process_id, default_method_id, db_path, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    functional_unit, default_process_id, default_method_id, system_boundary, db_path, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     name=excluded.name, description=excluded.description,
                     linked_libraries_json=excluded.linked_libraries_json,
                     functional_unit=excluded.functional_unit,
                     default_process_id=excluded.default_process_id,
-                    default_method_id=excluded.default_method_id
+                    default_method_id=excluded.default_method_id,
+                    system_boundary=excluded.system_boundary
                 """,
                 (
                     pid,
@@ -378,6 +384,7 @@ class LayeredWorkspaceManager:
                     functional_unit,
                     default_process_id,
                     default_method_id,
+                    system_boundary or "CRADLE_TO_CRADLE",
                     str(db_path),
                     now,
                 ),
@@ -422,6 +429,7 @@ class LayeredWorkspaceManager:
         linked_libraries: Optional[list[str]] = None,
         default_process_id: Optional[str] = None,
         default_method_id: Optional[str] = None,
+        system_boundary: Optional[str] = None,
     ) -> Optional[dict[str, Any]]:
         proj = self.get_project(project_id)
         if not proj:
@@ -432,12 +440,14 @@ class LayeredWorkspaceManager:
         new_libs = linked_libraries if linked_libraries is not None else proj["linked_libraries"]
         new_def_proc = default_process_id if default_process_id is not None else proj["default_process_id"]
         new_def_method = default_method_id if default_method_id is not None else proj["default_method_id"]
+        new_boundary = system_boundary if system_boundary is not None else proj["system_boundary"]
         with self.registry_conn() as conn:
             conn.execute(
                 """
                 UPDATE projects SET
                     name = ?, description = ?, functional_unit = ?,
-                    linked_libraries_json = ?, default_process_id = ?, default_method_id = ?
+                    linked_libraries_json = ?, default_process_id = ?, default_method_id = ?,
+                    system_boundary = ?
                 WHERE id = ?
                 """,
                 (
@@ -447,6 +457,7 @@ class LayeredWorkspaceManager:
                     json.dumps(new_libs),
                     new_def_proc,
                     new_def_method,
+                    new_boundary,
                     project_id,
                 ),
             )
@@ -468,6 +479,7 @@ class LayeredWorkspaceManager:
         return False
 
     def _project_row(self, r: sqlite3.Row) -> dict[str, Any]:
+        keys = set(r.keys())
         return {
             "id": r["id"],
             "name": r["name"],
@@ -476,6 +488,7 @@ class LayeredWorkspaceManager:
             "functional_unit": r["functional_unit"],
             "default_process_id": r["default_process_id"],
             "default_method_id": r["default_method_id"],
+            "system_boundary": (r["system_boundary"] if "system_boundary" in keys and r["system_boundary"] else "CRADLE_TO_CRADLE"),
             "created_at": r["created_at"],
         }
 

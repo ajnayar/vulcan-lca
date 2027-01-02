@@ -8,6 +8,7 @@ import random
 from typing import Any, Callable, Mapping, Optional
 
 from app.core.models import (
+    SYSTEM_BOUNDARY_LABELS,
     AllocationMethod,
     CalculationRequest,
     ComparisonRequest,
@@ -414,6 +415,7 @@ def calculate_lca(manager: LayeredWorkspaceManager, req: CalculationRequest) -> 
         project_params=manager.list_project_parameters(req.project_id),
         parameter_overrides=req.parameter_overrides,
         allocation_override=req.allocation_method,
+        system_boundary=req.system_boundary,
     )
 
     s, lu = _solve_system(system, req.target_process_id, req.amount, use_cache=True)
@@ -682,6 +684,8 @@ def calculate_lca(manager: LayeredWorkspaceManager, req: CalculationRequest) -> 
             "method_group": method["group"],
             "method_level": method["level"],
             "single_score_unit": method["single_score_unit"],
+            "system_boundary": req.system_boundary.value,
+            "system_boundary_label": SYSTEM_BOUNDARY_LABELS.get(req.system_boundary.value, req.system_boundary.value),
             "include_long_term": req.include_long_term,
             "include_biogenic": req.include_biogenic,
             "selected_category_id": selected_cat_id,
@@ -726,6 +730,7 @@ def compare_scenarios(manager: LayeredWorkspaceManager, req: ComparisonRequest) 
                 amount=var.functional_unit_amount,
                 method_id=req.method_id,
                 allocation_method=var.allocation_override,
+                system_boundary=req.system_boundary,
                 include_long_term=req.include_long_term,
                 include_biogenic=req.include_biogenic,
                 parameter_overrides=var.parameter_overrides,
@@ -826,6 +831,7 @@ def run_sensitivity(manager: LayeredWorkspaceManager, req: SensitivityRequest) -
             target_process_id=req.target_process_id,
             amount=req.amount,
             method_id=req.method_id,
+            system_boundary=req.system_boundary,
             include_long_term=req.include_long_term,
             include_biogenic=req.include_biogenic,
             selected_category_id=cat_id,
@@ -857,6 +863,7 @@ def run_sensitivity(manager: LayeredWorkspaceManager, req: SensitivityRequest) -
                     target_process_id=req.target_process_id,
                     amount=req.amount,
                     method_id=req.method_id,
+                    system_boundary=req.system_boundary,
                     include_long_term=req.include_long_term,
                     include_biogenic=req.include_biogenic,
                     parameter_overrides={pname: v},
@@ -994,7 +1001,9 @@ def run_monte_carlo(
     cf_lookup = _build_cf_lookup(method, req.include_long_term, req.include_biogenic)
 
     # Pre-evaluate base static amounts once for each exchange
-    base_sys_a = build_lci_system(composed, flows_map, global_params, project_params, req.parameter_overrides)
+    base_sys_a = build_lci_system(
+        composed, flows_map, global_params, project_params, req.parameter_overrides, system_boundary=req.system_boundary
+    )
     cat_ids = [c["id"] for c in method["categories"]]
     samples_a: dict[str, list[float]] = {cid: [] for cid in cat_ids}
     samples_b: dict[str, list[float]] = {cid: [] for cid in cat_ids}
@@ -1020,7 +1029,13 @@ def run_monte_carlo(
             sampled_map[ex_id] = _sample_exchange(ex, base_amt, rng)
 
         sys_a = build_lci_system(
-            composed, flows_map, global_params, project_params, req.parameter_overrides, sampled_amounts=sampled_map
+            composed,
+            flows_map,
+            global_params,
+            project_params,
+            req.parameter_overrides,
+            sampled_amounts=sampled_map,
+            system_boundary=req.system_boundary,
         )
         s_a, _ = _solve_system(sys_a, req.target_process_id, req.amount, use_cache=False)
         pd_a, _, _ = _direct_impacts_by_proc(sys_a, s_a, method, cf_lookup, req.include_long_term, req.include_biogenic)
@@ -1031,7 +1046,13 @@ def run_monte_carlo(
                 s_b, _ = _solve_system(sys_b, req.compare_process_id, req.compare_amount, use_cache=False)
             else:
                 sys_b = build_lci_system(
-                    composed, flows_map, global_params, project_params, req.compare_parameter_overrides, sampled_amounts=sampled_map
+                    composed,
+                    flows_map,
+                    global_params,
+                    project_params,
+                    req.compare_parameter_overrides,
+                    sampled_amounts=sampled_map,
+                    system_boundary=req.system_boundary,
                 )
                 s_b, _ = _solve_system(sys_b, req.compare_process_id, req.compare_amount, use_cache=False)
             pd_b, _, _ = _direct_impacts_by_proc(sys_b, s_b, method, cf_lookup, req.include_long_term, req.include_biogenic)

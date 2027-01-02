@@ -96,6 +96,7 @@ class CreateProjectBody(BaseModel):
     functional_unit: str = "1 item"
     linked_libraries: list[str] = ["vulcan-starter-lci-v1"]
     default_method_id: str = "ef-3.1"
+    system_boundary: str = "CRADLE_TO_CRADLE"
 
 
 class UpdateProjectBody(BaseModel):
@@ -105,6 +106,7 @@ class UpdateProjectBody(BaseModel):
     linked_libraries: Optional[list[str]] = None
     default_process_id: Optional[str] = None
     default_method_id: Optional[str] = None
+    system_boundary: Optional[str] = None
 
 
 @router.get("/projects")
@@ -121,6 +123,7 @@ def create_project(request: Request, body: CreateProjectBody) -> dict[str, Any]:
         linked_libraries=body.linked_libraries,
         functional_unit=body.functional_unit,
         default_method_id=body.default_method_id or "ef-3.1",
+        system_boundary=body.system_boundary or "CRADLE_TO_CRADLE",
     )
 
 
@@ -143,6 +146,7 @@ def update_project(request: Request, project_id: str, body: UpdateProjectBody) -
         linked_libraries=body.linked_libraries,
         default_process_id=body.default_process_id,
         default_method_id=body.default_method_id,
+        system_boundary=body.system_boundary,
     )
     if not updated:
         raise HTTPException(status_code=404, detail="Project not found")

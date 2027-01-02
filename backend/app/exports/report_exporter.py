@@ -143,10 +143,10 @@ def export_iso_html_report(result: dict[str, Any]) -> str:
 
   <section class="meta-grid">
     <div class="meta-item"><label>Functional Unit</label><strong>{meta['functional_unit_amount']} {e(meta['functional_unit_unit'])}</strong></div>
+    <div class="meta-item"><label>System Boundary</label><strong>{e(meta.get('system_boundary_label', 'Cradle-to-Cradle (A1–D)'))}</strong></div>
     <div class="meta-item"><label>LCIA Method</label><strong>{e(meta['method_name'])}</strong></div>
     <div class="meta-item"><label>Long-Term / Biogenic</label><strong>{'LT (>100y)' if meta['include_long_term'] else 'no-LT'} · {'Biogenic ON' if meta['include_biogenic'] else 'Biogenic OFF'}</strong></div>
     <div class="meta-item"><label>Single Score</label><strong>{_fmt(result['single_score'])} {e(meta['single_score_unit']) if result['single_score'] is not None else ''}</strong></div>
-    <div class="meta-item"><label>Focal Category</label><strong>{e(meta['selected_category_name'])} ({e(meta['selected_category_unit'])})</strong></div>
     <div class="meta-item"><label>Impact-Weighted DQI</label><strong>{dqi['composite_score']} / 5.0 ({e(dqi['rating'])})</strong></div>
   </section>
 

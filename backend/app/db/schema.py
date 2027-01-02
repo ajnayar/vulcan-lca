@@ -107,6 +107,7 @@ CREATE TABLE IF NOT EXISTS projects (
     functional_unit TEXT DEFAULT '',
     default_process_id TEXT,
     default_method_id TEXT,
+    system_boundary TEXT DEFAULT 'CRADLE_TO_CRADLE',
     db_path TEXT NOT NULL,
     created_at TEXT NOT NULL
 );

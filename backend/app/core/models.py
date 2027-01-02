@@ -50,6 +50,23 @@ class LifecycleStage(str, Enum):
     UNASSIGNED = "UNASSIGNED"
 
 
+class SystemBoundary(str, Enum):
+    CRADLE_TO_CRADLE = "CRADLE_TO_CRADLE"
+    CRADLE_TO_GRAVE = "CRADLE_TO_GRAVE"
+    CRADLE_TO_SITE = "CRADLE_TO_SITE"
+    CRADLE_TO_GATE = "CRADLE_TO_GATE"
+    GATE_TO_GATE = "GATE_TO_GATE"
+
+
+SYSTEM_BOUNDARY_LABELS: dict[str, str] = {
+    SystemBoundary.CRADLE_TO_CRADLE.value: "Cradle-to-Cradle (A1–D, Full + Credits)",
+    SystemBoundary.CRADLE_TO_GRAVE.value: "Cradle-to-Grave (A1–C4, Excl. Module D)",
+    SystemBoundary.CRADLE_TO_SITE.value: "Cradle-to-Site / Delivery (A1–A5)",
+    SystemBoundary.CRADLE_TO_GATE.value: "Cradle-to-Gate (A1–A3, Production Only)",
+    SystemBoundary.GATE_TO_GATE.value: "Gate-to-Gate (Foreground Operations Only)",
+}
+
+
 class MethodGroup(str, Enum):
     MULTI_ISSUE = "MULTI_ISSUE"
     SINGLE_ISSUE = "SINGLE_ISSUE"
@@ -213,6 +230,7 @@ class ProjectInfo(BaseModel):
     functional_unit: str = ""
     default_process_id: Optional[str] = None
     default_method_id: Optional[str] = None
+    system_boundary: SystemBoundary = SystemBoundary.CRADLE_TO_CRADLE
     created_at: str = ""
 
 
@@ -222,6 +240,7 @@ class CalculationRequest(BaseModel):
     amount: float = 1.0
     method_id: str
     allocation_method: Optional[AllocationMethod] = None
+    system_boundary: SystemBoundary = SystemBoundary.CRADLE_TO_CRADLE
     include_long_term: bool = True
     include_biogenic: bool = True
     parameter_overrides: dict[str, float] = Field(default_factory=dict)
@@ -233,6 +252,7 @@ class CalculationRequest(BaseModel):
 class ComparisonRequest(BaseModel):
     project_id: str
     method_id: str
+    system_boundary: SystemBoundary = SystemBoundary.CRADLE_TO_CRADLE
     include_long_term: bool = True
     include_biogenic: bool = True
     variants: list[ScenarioVariant]
@@ -244,6 +264,7 @@ class SensitivityRequest(BaseModel):
     amount: float = 1.0
     method_id: str
     category_id: Optional[str] = None
+    system_boundary: SystemBoundary = SystemBoundary.CRADLE_TO_CRADLE
     include_long_term: bool = True
     include_biogenic: bool = True
     parameter_names: list[str] = Field(default_factory=list)
@@ -258,6 +279,7 @@ class MonteCarloRequest(BaseModel):
     amount: float = 1.0
     compare_amount: float = 1.0
     method_id: str
+    system_boundary: SystemBoundary = SystemBoundary.CRADLE_TO_CRADLE
     iterations: int = Field(default=300, ge=20, le=5000)
     seed: int = 42
     include_long_term: bool = True

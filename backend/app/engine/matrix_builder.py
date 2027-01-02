@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
 from app.core.formulas import FormulaError, evaluate_formula, resolve_parameter_hierarchy
-from app.core.models import AllocationMethod, Direction, FlowType
+from app.core.models import AllocationMethod, Direction, FlowType, SystemBoundary
 from app.core.units import conversion_factor
 
 
@@ -38,6 +38,42 @@ def _location_fallback_chain(loc: str) -> list[str]:
     if "GLO" not in chain:
         chain.append("GLO")
     return chain
+
+
+def _is_link_within_boundary(
+    boundary: SystemBoundary,
+    caller_proc: dict[str, Any],
+    provider_proc: dict[str, Any],
+    is_avoided: bool,
+) -> bool:
+    """Return True if a technosphere link is included under the selected ISO/EN 15804 system boundary."""
+    if boundary == SystemBoundary.CRADLE_TO_CRADLE:
+        return True
+    # Avoided-product credits belong to Module D (beyond the system boundary in EN 15804)
+    if is_avoided:
+        return False
+
+    prov_stage = provider_proc.get("stage", "A1-A3") or "A1-A3"
+    caller_is_bg = bool(caller_proc.get("is_readonly", False))
+    prov_is_bg = bool(provider_proc.get("is_readonly", False))
+
+    if boundary == SystemBoundary.CRADLE_TO_GRAVE:
+        return prov_stage != "D"
+    if boundary == SystemBoundary.CRADLE_TO_SITE:
+        return prov_stage not in ("B1-B7", "C1-C4", "D")
+    if boundary == SystemBoundary.CRADLE_TO_GATE:
+        if prov_stage in ("B1-B7", "C1-C4", "D"):
+            return False
+        # Cut off foreground downstream distribution (A4-A5), while preserving internal upstream
+        # raw-material transport inside read-only background A1-A3 datasets
+        if prov_stage == "A4-A5" and not caller_is_bg:
+            return False
+        return True
+    if boundary == SystemBoundary.GATE_TO_GATE:
+        if prov_is_bg:
+            return False
+        return prov_stage not in ("A4-A5", "B1-B7", "C1-C4", "D")
+    return True
 
 
 def _compute_allocation_factor(proc: dict[str, Any], alloc_method: AllocationMethod, ref_ex: dict[str, Any]) -> float:
@@ -84,6 +120,7 @@ def build_lci_system(
     parameter_overrides: Optional[Mapping[str, float]] = None,
     allocation_override: Optional[AllocationMethod] = None,
     sampled_amounts: Optional[Mapping[str, float]] = None,
+    system_boundary: SystemBoundary = SystemBoundary.CRADLE_TO_CRADLE,
 ) -> CompiledSystem:
     """Compile layered processes into square technosphere A and regionalized biosphere B."""
     resolved_params = resolve_parameter_hierarchy(
@@ -236,6 +273,9 @@ def build_lci_system(
                         "unit": ex.get("unit", "kg"),
                     }
                 )
+                continue
+
+            if not _is_link_within_boundary(system_boundary, proc, composed_processes[prov_id], is_avoided):
                 continue
 
             prov_idx = process_index[prov_id]

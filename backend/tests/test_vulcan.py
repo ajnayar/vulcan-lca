@@ -431,6 +431,49 @@ class TestVulcanCoreAndEngine(unittest.TestCase):
         self.assertTrue(self.mgr.delete_project(created["id"]))
         self.assertIsNone(self.mgr.get_project(created["id"]))
 
+    def test_system_boundary_filtering(self) -> None:
+        from app.core.models import SystemBoundary
+
+        def _calc(boundary: SystemBoundary) -> dict:
+            return calculate_lca(
+                self.mgr,
+                CalculationRequest(
+                    project_id="proj-vulcan-showcase",
+                    target_process_id="fg-al-can-virgin",
+                    method_id="ef-3.1",
+                    system_boundary=boundary,
+                ),
+            )
+
+        c2c = _calc(SystemBoundary.CRADLE_TO_CRADLE)
+        c2g_grave = _calc(SystemBoundary.CRADLE_TO_GRAVE)
+        c2site = _calc(SystemBoundary.CRADLE_TO_SITE)
+        c2gate = _calc(SystemBoundary.CRADLE_TO_GATE)
+        g2g = _calc(SystemBoundary.GATE_TO_GATE)
+
+        gwp_c2c = c2c["categories"][0]["characterized"]
+        gwp_grave = c2g_grave["categories"][0]["characterized"]
+        gwp_site = c2site["categories"][0]["characterized"]
+        gwp_gate = c2gate["categories"][0]["characterized"]
+        gwp_g2g = g2g["categories"][0]["characterized"]
+
+        # Removing Module D aluminium recycling credit raises net GWP (Cradle-to-Grave > Cradle-to-Cradle)
+        self.assertGreater(gwp_grave, gwp_c2c)
+        self.assertEqual(c2g_grave["stage_breakdown"]["D"], 0.0)
+        # Cradle-to-Site excludes Use (B1-B7), EoL (C1-C4), and Module D
+        self.assertEqual(c2site["stage_breakdown"]["B1-B7"], 0.0)
+        self.assertEqual(c2site["stage_breakdown"]["C1-C4"], 0.0)
+        self.assertEqual(c2site["stage_breakdown"]["D"], 0.0)
+        self.assertGreater(c2site["stage_breakdown"]["A4-A5"], 0.0)
+        # Cradle-to-Gate excludes downstream Distribution (A4-A5), Use, EoL, and Module D
+        self.assertEqual(c2gate["stage_breakdown"]["A4-A5"], 0.0)
+        self.assertEqual(c2gate["stage_breakdown"]["B1-B7"], 0.0)
+        self.assertGreater(gwp_site, gwp_gate)
+        self.assertGreater(gwp_gate, 0.0)
+        # Gate-to-Gate excludes upstream background library processes
+        self.assertLess(gwp_g2g, gwp_gate)
+        self.assertEqual(c2gate["meta"]["system_boundary"], "CRADLE_TO_GATE")
+
 
 if __name__ == "__main__":
     unittest.main()
