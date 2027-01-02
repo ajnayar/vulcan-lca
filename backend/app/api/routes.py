@@ -95,6 +95,16 @@ class CreateProjectBody(BaseModel):
     description: str = ""
     functional_unit: str = "1 item"
     linked_libraries: list[str] = ["vulcan-starter-lci-v1"]
+    default_method_id: str = "ef-3.1"
+
+
+class UpdateProjectBody(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    functional_unit: Optional[str] = None
+    linked_libraries: Optional[list[str]] = None
+    default_process_id: Optional[str] = None
+    default_method_id: Optional[str] = None
 
 
 @router.get("/projects")
@@ -110,7 +120,7 @@ def create_project(request: Request, body: CreateProjectBody) -> dict[str, Any]:
         description=body.description,
         linked_libraries=body.linked_libraries,
         functional_unit=body.functional_unit,
-        default_method_id="ef-3.1",
+        default_method_id=body.default_method_id or "ef-3.1",
     )
 
 
@@ -120,6 +130,36 @@ def get_project(request: Request, project_id: str) -> dict[str, Any]:
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found")
     return proj
+
+
+@router.patch("/projects/{project_id}")
+@router.put("/projects/{project_id}")
+def update_project(request: Request, project_id: str, body: UpdateProjectBody) -> dict[str, Any]:
+    updated = _mgr(request).update_project(
+        project_id=project_id,
+        name=body.name,
+        description=body.description,
+        functional_unit=body.functional_unit,
+        linked_libraries=body.linked_libraries,
+        default_process_id=body.default_process_id,
+        default_method_id=body.default_method_id,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Project not found")
+    GLOBAL_LU_CACHE.clear()
+    return updated
+
+
+@router.delete("/projects/{project_id}")
+def delete_project(request: Request, project_id: str) -> dict[str, Any]:
+    mgr = _mgr(request)
+    if len(mgr.list_projects()) <= 1:
+        raise HTTPException(status_code=400, detail="Cannot delete the last remaining project")
+    ok = mgr.delete_project(project_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Project not found")
+    GLOBAL_LU_CACHE.clear()
+    return {"deleted": True, "project_id": project_id}
 
 
 # ------------------------------------------------------------------

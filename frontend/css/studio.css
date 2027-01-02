@@ -137,12 +137,12 @@ html, body {
 .topbar-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: nowrap;
   flex-shrink: 0;
 }
 #project-select {
-  max-width: 265px;
+  max-width: 215px;
   text-overflow: ellipsis;
 }
 
@@ -154,6 +154,7 @@ html, body {
   background: var(--bg-subtle);
   color: var(--text-secondary);
   border: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 /* Study Control Ribbon */

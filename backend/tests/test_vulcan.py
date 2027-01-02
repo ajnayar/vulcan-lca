@@ -405,6 +405,32 @@ class TestVulcanCoreAndEngine(unittest.TestCase):
         self.assertTrue(m["has_weighting"])
         self.assertEqual(m["categories"][0]["normalization_factor"], 8000.0)
 
+    def test_project_settings_update_and_delete(self) -> None:
+        created = self.mgr.create_project(
+            None,
+            name="Bike",
+            description="Initial bike study",
+            functional_unit="1000 fully functional bicycles per year",
+            linked_libraries=["vulcan-starter-lci-v1"],
+            default_method_id="ef-3.1",
+        )
+        updated = self.mgr.update_project(
+            created["id"],
+            name="Commuter Bicycle LCA",
+            functional_unit="1,000 aluminum bicycles per year (5-year lifetime)",
+            description="Updated scope with cradle-to-grave boundary",
+            default_method_id="traci-2.2",
+            linked_libraries=[],
+        )
+        self.assertIsNotNone(updated)
+        assert updated is not None
+        self.assertEqual(updated["name"], "Commuter Bicycle LCA")
+        self.assertEqual(updated["functional_unit"], "1,000 aluminum bicycles per year (5-year lifetime)")
+        self.assertEqual(updated["default_method_id"], "traci-2.2")
+        self.assertEqual(updated["linked_libraries"], [])
+        self.assertTrue(self.mgr.delete_project(created["id"]))
+        self.assertIsNone(self.mgr.get_project(created["id"]))
+
 
 if __name__ == "__main__":
     unittest.main()

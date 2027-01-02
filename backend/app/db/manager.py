@@ -413,6 +413,60 @@ class LayeredWorkspaceManager:
             )
         return self.get_project(project_id)  # type: ignore[return-value]
 
+    def update_project(
+        self,
+        project_id: str,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+        functional_unit: Optional[str] = None,
+        linked_libraries: Optional[list[str]] = None,
+        default_process_id: Optional[str] = None,
+        default_method_id: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        proj = self.get_project(project_id)
+        if not proj:
+            return None
+        new_name = name.strip() if name is not None and name.strip() else proj["name"]
+        new_desc = description if description is not None else proj["description"]
+        new_fu = functional_unit if functional_unit is not None else proj["functional_unit"]
+        new_libs = linked_libraries if linked_libraries is not None else proj["linked_libraries"]
+        new_def_proc = default_process_id if default_process_id is not None else proj["default_process_id"]
+        new_def_method = default_method_id if default_method_id is not None else proj["default_method_id"]
+        with self.registry_conn() as conn:
+            conn.execute(
+                """
+                UPDATE projects SET
+                    name = ?, description = ?, functional_unit = ?,
+                    linked_libraries_json = ?, default_process_id = ?, default_method_id = ?
+                WHERE id = ?
+                """,
+                (
+                    new_name,
+                    new_desc,
+                    new_fu,
+                    json.dumps(new_libs),
+                    new_def_proc,
+                    new_def_method,
+                    project_id,
+                ),
+            )
+        return self.get_project(project_id)
+
+    def delete_project(self, project_id: str) -> bool:
+        proj_path = self.get_project_path(project_id)
+        if not proj_path:
+            return False
+        with self.registry_conn() as conn:
+            cur = conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        if cur.rowcount > 0:
+            try:
+                if proj_path.exists():
+                    proj_path.unlink()
+            except OSError:
+                pass
+            return True
+        return False
+
     def _project_row(self, r: sqlite3.Row) -> dict[str, Any]:
         return {
             "id": r["id"],

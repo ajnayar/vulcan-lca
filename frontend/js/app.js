@@ -178,6 +178,85 @@ function populateMethodSelect() {
   }
 }
 
+function escHtml(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function populateTargetAndCompareSelectors(preferredTargetId = null) {
+  const proj = state.projects.find((p) => p.id === state.activeProjectId);
+  const showBg = document.getElementById("toggle-show-bg")?.checked || false;
+  const fgProcs = state.processes.filter((p) => !p.is_readonly);
+  const bgProcs = state.processes.filter((p) => p.is_readonly);
+
+  const targetSel = document.getElementById("target-process-select");
+  const prevVal = preferredTargetId || targetSel.value || state.targetProcessId;
+
+  let optsHtml = "";
+  if (fgProcs.length > 0) {
+    optsHtml += `
+      <optgroup label="Project Product Systems &amp; Processes (${fgProcs.length})">
+        ${fgProcs.map((p) => `<option value="${escHtml(p.id)}">${escHtml(p.name)} [${escHtml(p.location)}]</option>`).join("")}
+      </optgroup>
+    `;
+  }
+  if (showBg && bgProcs.length > 0) {
+    optsHtml += `
+      <optgroup label="Reference LCI Library (Background · ${bgProcs.length})">
+        ${bgProcs.map((p) => `<option value="${escHtml(p.id)}">${escHtml(p.name)} [${escHtml(p.location)}]</option>`).join("")}
+      </optgroup>
+    `;
+  }
+
+  const availableIds = new Set(
+    (showBg ? [...fgProcs, ...bgProcs] : fgProcs).map((p) => p.id)
+  );
+
+  if (!optsHtml) {
+    targetSel.innerHTML = `<option value="">— No product systems yet (click + New Process) —</option>`;
+    targetSel.value = "";
+    state.targetProcessId = null;
+    if (!state.processes.some((p) => p.id === state.selectedProcessId)) {
+      state.selectedProcessId = null;
+    }
+  } else {
+    targetSel.innerHTML = optsHtml;
+    let chosen = null;
+    if (prevVal && availableIds.has(prevVal)) {
+      chosen = prevVal;
+    } else if (proj?.default_process_id && availableIds.has(proj.default_process_id)) {
+      chosen = proj.default_process_id;
+    } else {
+      chosen = fgProcs[0]?.id || (showBg ? bgProcs[0]?.id : null);
+    }
+    targetSel.value = chosen || "";
+    state.targetProcessId = chosen || null;
+    if (!state.selectedProcessId || !state.processes.some((p) => p.id === state.selectedProcessId)) {
+      state.selectedProcessId = state.targetProcessId;
+    }
+  }
+
+  // Update FU Amount label tooltip with active project's Functional Unit
+  const fuInput = document.getElementById("fu-amount-input");
+  if (fuInput && proj?.functional_unit) {
+    fuInput.title = `Project Functional Unit: ${proj.functional_unit}`;
+  }
+
+  const mcCompSel = document.getElementById("mc-compare-select");
+  if (mcCompSel) {
+    const prevMc = mcCompSel.value;
+    mcCompSel.innerHTML = `<option value="">None (Single System)</option>` + optsHtml;
+    if (prevMc && availableIds.has(prevMc)) {
+      mcCompSel.value = prevMc;
+    } else if (availableIds.has("fg-pet-bottle") && state.targetProcessId !== "fg-pet-bottle") {
+      mcCompSel.value = "fg-pet-bottle";
+    }
+  }
+}
+
 async function loadProjectWorkspace(projectId) {
   const proj = state.projects.find((p) => p.id === projectId);
   const [processes, parameters, scenarios] = await Promise.all([
@@ -189,37 +268,15 @@ async function loadProjectWorkspace(projectId) {
   state.processes = processes;
   state.parameters = parameters;
   state.scenarios = scenarios;
+  state.targetProcessId = null;
+  state.selectedProcessId = null;
 
-  // Populate Target Product System & Monte Carlo Compare B selectors
   const fgProcs = processes.filter((p) => !p.is_readonly);
-  const bgProcs = processes.filter((p) => p.is_readonly);
-  const procOptsHtml = `
-    <optgroup label="Foreground Product Systems &amp; Processes">
-      ${fgProcs.map((p) => `<option value="${p.id}">${p.name} [${p.location}]</option>`).join("")}
-    </optgroup>
-    <optgroup label="Reference LCI Library (Background)">
-      ${bgProcs.map((p) => `<option value="${p.id}">${p.name} [${p.location}]</option>`).join("")}
-    </optgroup>
-  `;
-  const targetSel = document.getElementById("target-process-select");
-  targetSel.innerHTML = procOptsHtml;
-  const defTarget = proj?.default_process_id && processes.some((p) => p.id === proj.default_process_id)
-    ? proj.default_process_id
-    : (fgProcs[0]?.id || processes[0]?.id);
-  if (defTarget) {
-    targetSel.value = defTarget;
-    state.targetProcessId = defTarget;
-    state.selectedProcessId = defTarget;
-  }
+  populateTargetAndCompareSelectors(proj?.default_process_id || fgProcs[0]?.id || null);
+
   if (proj?.default_method_id && state.methods.some((m) => m.id === proj.default_method_id)) {
     state.methodId = proj.default_method_id;
     document.getElementById("method-select").value = proj.default_method_id;
-  }
-
-  const mcCompSel = document.getElementById("mc-compare-select");
-  mcCompSel.innerHTML = `<option value="">None (Single System)</option>` + procOptsHtml;
-  if (processes.some((p) => p.id === "fg-pet-bottle") && defTarget !== "fg-pet-bottle") {
-    mcCompSel.value = "fg-pet-bottle";
   }
 
   // Default comparison variants
@@ -231,10 +288,14 @@ async function loadProjectWorkspace(projectId) {
   refreshCanvasAndEditors();
   state.canvas.fitView();
   renderCompareVariantBar();
-  await runCalculation();
-  // Preload comparison & sensitivity so every tab is immediately populated!
-  runComparison().catch(() => {});
-  runSensitivityAnalysis().catch(() => {});
+  if (state.targetProcessId) {
+    await runCalculation();
+    // Preload comparison & sensitivity so every tab is immediately populated!
+    runComparison().catch(() => {});
+    runSensitivityAnalysis().catch(() => {});
+  } else {
+    renderEmptyCalculationState(proj);
+  }
 }
 
 function refreshCanvasAndEditors() {
@@ -280,7 +341,9 @@ function refreshProcessEditor() {
         try {
           await api(`/api/projects/${state.activeProjectId}/processes`, { method: "POST", body: JSON.stringify(draft) });
           state.processes = await api(`/api/projects/${state.activeProjectId}/processes`);
+          populateTargetAndCompareSelectors(state.targetProcessId || draft.id);
           refreshCanvasAndEditors();
+          renderCompareVariantBar();
           await runCalculation();
           showStatus(`Saved "${draft.name}" and recalculated LCA.`);
         } catch (err) {
@@ -291,8 +354,16 @@ function refreshProcessEditor() {
         try {
           await api(`/api/projects/${state.activeProjectId}/processes/${pid}`, { method: "DELETE" });
           state.processes = await api(`/api/projects/${state.activeProjectId}/processes`);
-          state.selectedProcessId = state.processes[0]?.id || null;
+          const fgProcs = state.processes.filter((p) => !p.is_readonly);
+          state.selectedProcessId = fgProcs[0]?.id || null;
+          populateTargetAndCompareSelectors(fgProcs[0]?.id || null);
           refreshCanvasAndEditors();
+          renderCompareVariantBar();
+          if (state.targetProcessId) {
+            await runCalculation();
+          } else {
+            renderEmptyCalculationState(state.projects.find((p) => p.id === state.activeProjectId));
+          }
           showStatus("Foreground process deleted.");
         } catch (err) {
           showStatus(err.message, true);
@@ -303,7 +374,10 @@ function refreshProcessEditor() {
           const forked = await api(`/api/projects/${state.activeProjectId}/processes/${pid}/fork`, { method: "POST" });
           state.processes = await api(`/api/projects/${state.activeProjectId}/processes`);
           state.selectedProcessId = forked.id;
+          populateTargetAndCompareSelectors(forked.id);
           refreshCanvasAndEditors();
+          renderCompareVariantBar();
+          await runCalculation();
           showStatus(`Forked "${forked.name}" into editable project foreground.`);
         } catch (err) {
           showStatus(err.message, true);
@@ -350,8 +424,33 @@ async function wireProcessesOnCanvas(sourceId, targetId) {
 // ---------------------------------------------------------------------------
 // Deterministic LCA Calculation & Visualization Rendering
 // ---------------------------------------------------------------------------
+function renderEmptyCalculationState(proj) {
+  state.lastCalc = null;
+  state.lastCompare = null;
+  state.lastSensitivity = null;
+  const pname = escHtml(proj?.name || "this project");
+  const pfu = proj?.functional_unit ? ` · Functional Unit: <strong>${escHtml(proj.functional_unit)}</strong>` : "";
+  const hintHtml = `<div style="padding:18px;color:var(--text-secondary);font-size:13px">No product systems defined in <strong>${pname}</strong> yet${pfu}. Go to <strong>1. Plan &amp; Process Model</strong> and click <strong>+ New Process</strong> to build your first product system.</div>`;
+  document.getElementById("lcia-kpi-strip").innerHTML = `<div class="kpi-card" style="grid-column:1 / -1"><div class="kpi-label">Ready to Model</div><div class="kpi-foot" style="margin-top:6px;font-size:13px">No foreground product systems in <strong>${pname}</strong> yet${pfu}. Click <strong>+ New Process</strong> in Tab 1 to create one, then click <strong>▶ Calculate LCA</strong>.</div></div>`;
+  document.getElementById("uncharacterized-panel")?.classList.add("hidden");
+  for (const id of ["lcia-table-container", "chart-norm", "lci-inventory-container", "chart-sankey", "chart-stages", "chart-hotspots", "chart-worldmap", "spa-table-container", "chart-compare-bars", "chart-waterfall", "chart-tornado", "chart-sweep", "dqi-container"]) {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = hintHtml;
+  }
+  const focalSel = document.getElementById("focal-category-select");
+  if (focalSel) focalSel.innerHTML = "";
+  const focalBadge = document.getElementById("focal-cat-badge");
+  if (focalBadge) focalBadge.textContent = "—";
+}
+
 async function runCalculation() {
   if (!state.activeProjectId) return;
+  const targetId = document.getElementById("target-process-select").value;
+  if (!targetId) {
+    renderEmptyCalculationState(state.projects.find((p) => p.id === state.activeProjectId));
+    return;
+  }
+  state.targetProcessId = targetId;
   try {
     const res = await api("/api/calculate", { method: "POST", body: JSON.stringify(currentCalcPayload()) });
     state.lastCalc = res;
@@ -503,12 +602,17 @@ async function runComparison() {
 }
 
 async function runSensitivityAnalysis() {
+  const targetId = document.getElementById("target-process-select").value;
+  if (!targetId) {
+    showStatus("Create at least one foreground process before running sensitivity analysis.", true);
+    return;
+  }
   const pct = parseFloat(document.getElementById("sens-pct-input").value) || 25;
   const data = await api("/api/sensitivity", {
     method: "POST",
     body: JSON.stringify({
       project_id: state.activeProjectId,
-      target_process_id: document.getElementById("target-process-select").value,
+      target_process_id: targetId,
       amount: parseFloat(document.getElementById("fu-amount-input").value) || 1.0,
       method_id: document.getElementById("method-select").value,
       category_id: state.selectedCategoryId,
@@ -527,6 +631,11 @@ async function runSensitivityAnalysis() {
 // Async SSE Monte Carlo Simulation
 // ---------------------------------------------------------------------------
 async function runMonteCarloSSE() {
+  const targetId = document.getElementById("target-process-select").value;
+  if (!targetId) {
+    showStatus("Create at least one foreground process before running Monte Carlo simulation.", true);
+    return;
+  }
   const wrap = document.getElementById("mc-progress-wrap");
   const bar = document.getElementById("mc-progress-bar");
   const lbl = document.getElementById("mc-progress-label");
@@ -536,7 +645,7 @@ async function runMonteCarloSSE() {
 
   const payload = {
     project_id: state.activeProjectId,
-    target_process_id: document.getElementById("target-process-select").value,
+    target_process_id: targetId,
     compare_process_id: document.getElementById("mc-compare-select").value || null,
     amount: parseFloat(document.getElementById("fu-amount-input").value) || 1.0,
     compare_amount: parseFloat(document.getElementById("fu-amount-input").value) || 1.0,
@@ -702,6 +811,10 @@ async function performImport(fmt, fileObj) {
 // Publication Exports (XLSX, CSV, ISO HTML/PDF Report)
 // ---------------------------------------------------------------------------
 async function triggerExport(endpoint, filename, openInTab = false) {
+  if (!document.getElementById("target-process-select").value) {
+    showStatus("Create and calculate at least one product system before exporting results.", true);
+    return;
+  }
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -725,7 +838,7 @@ async function triggerExport(endpoint, filename, openInTab = false) {
 }
 
 // ---------------------------------------------------------------------------
-// Native <dialog> Modals (New Project, New Process, New Parameter, Method Inspector, Custom Method)
+// Native <dialog> Modals (New Project, Project Settings, New Process, New Parameter, Method Inspector, Custom Method)
 // ---------------------------------------------------------------------------
 function openDialog(title, htmlContent, onMount) {
   const dlg = document.getElementById("vulcan-dialog");
@@ -736,26 +849,61 @@ function openDialog(title, htmlContent, onMount) {
   dlg.showModal();
 }
 
+function buildLibraryCheckboxesHtml(selectedIds) {
+  const chosen = new Set(selectedIds || []);
+  if (!state.libraries.length) {
+    return `<div style="font-size:12px;color:var(--text-secondary)">No background libraries registered.</div>`;
+  }
+  return state.libraries
+    .map(
+      (lib) => `
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;padding:4px 0">
+        <input type="checkbox" name="libs" value="${escHtml(lib.id)}" ${chosen.has(lib.id) ? "checked" : ""} />
+        <span><strong>${escHtml(lib.name)}</strong> <span style="color:var(--text-secondary)">(${lib.process_count} processes · ${escHtml(lib.license || "Open")})</span></span>
+      </label>`
+    )
+    .join("");
+}
+
+function buildMethodOptionsHtml(selectedMethodId) {
+  return state.methods
+    .map(
+      (m) =>
+        `<option value="${escHtml(m.id)}" ${m.id === selectedMethodId ? "selected" : ""}>${escHtml(m.name)}${m.version ? ` (${escHtml(m.version)})` : ""}</option>`
+    )
+    .join("");
+}
+
 function openNewProjectDialog() {
+  const defaultLibIds = state.libraries.map((l) => l.id);
   openDialog(
     "Create New LCA Project",
     `<form id="f-new-proj" style="display:flex;flex-direction:column;gap:10px">
-      <label class="ribbon-field"><span>Project Name</span><input name="name" type="text" required placeholder="e.g., Solar PV Module Cradle-to-Grave" /></label>
-      <label class="ribbon-field"><span>Functional Unit</span><input name="fu" type="text" value="1 kWp installed solar module" /></label>
-      <label class="ribbon-field"><span>Description</span><textarea name="desc" rows="2"></textarea></label>
+      <label class="ribbon-field"><span>Project Name</span><input name="name" type="text" required placeholder="e.g., Bicycle Cradle-to-Grave LCA" /></label>
+      <label class="ribbon-field"><span>Functional Unit</span><input name="fu" type="text" required placeholder="e.g., 1,000 fully functional bicycles per year" /></label>
+      <label class="ribbon-field"><span>Default LCIA Method</span><select name="default_method_id">${buildMethodOptionsHtml(state.methodId || "ef-3.1")}</select></label>
+      <label class="ribbon-field"><span>Description / Scope Notes</span><textarea name="desc" rows="2" placeholder="Optional study goal, system boundary, or assumptions"></textarea></label>
+      <div class="ribbon-field">
+        <span>Linked Background LCI Libraries (available as upstream inputs)</span>
+        <div style="border:1px solid var(--border);border-radius:6px;padding:6px 10px;background:var(--bg-subtle)">
+          ${buildLibraryCheckboxesHtml(defaultLibIds)}
+        </div>
+      </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px"><button type="submit" class="btn btn-primary">Create Project</button></div>
     </form>`,
     (body, close) => {
       body.querySelector("#f-new-proj").onsubmit = async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
+        const linkedLibs = fd.getAll("libs");
         const created = await api("/api/projects", {
           method: "POST",
           body: JSON.stringify({
             name: fd.get("name"),
             functional_unit: fd.get("fu"),
             description: fd.get("desc"),
-            linked_libraries: state.libraries.map((l) => l.id),
+            default_method_id: fd.get("default_method_id") || "ef-3.1",
+            linked_libraries: linkedLibs,
           }),
         });
         state.projects = await api("/api/projects");
@@ -764,8 +912,76 @@ function openNewProjectDialog() {
         document.getElementById("project-select").value = created.id;
         await loadProjectWorkspace(created.id);
         close();
-        showStatus(`Created project "${created.name}".`);
+        showStatus(`Created project "${created.name}". Click "+ New Process" to define your first product system.`);
       };
+    }
+  );
+}
+
+function openProjectSettingsDialog() {
+  const proj = state.projects.find((p) => p.id === state.activeProjectId);
+  if (!proj) return;
+  const canDelete = state.projects.length > 1;
+  openDialog(
+    "Project Settings",
+    `<form id="f-edit-proj" style="display:flex;flex-direction:column;gap:10px">
+      <label class="ribbon-field"><span>Project Name</span><input name="name" type="text" required value="${escHtml(proj.name)}" /></label>
+      <label class="ribbon-field"><span>Functional Unit</span><input name="fu" type="text" required value="${escHtml(proj.functional_unit || "")}" placeholder="e.g., 1,000 fully functional bicycles per year" /></label>
+      <label class="ribbon-field"><span>Default LCIA Method</span><select name="default_method_id">${buildMethodOptionsHtml(proj.default_method_id || state.methodId || "ef-3.1")}</select></label>
+      <label class="ribbon-field"><span>Description / Scope Notes</span><textarea name="desc" rows="3">${escHtml(proj.description || "")}</textarea></label>
+      <div class="ribbon-field">
+        <span>Linked Background LCI Libraries</span>
+        <div style="border:1px solid var(--border);border-radius:6px;padding:6px 10px;background:var(--bg-subtle)">
+          ${buildLibraryCheckboxesHtml(proj.linked_libraries)}
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px">
+        ${canDelete ? `<button type="button" id="btn-delete-project" class="btn btn-subtle" style="color:#b91c1c;border-color:#fca5a5">Delete Project</button>` : `<span></span>`}
+        <button type="submit" class="btn btn-primary">Save Settings</button>
+      </div>
+    </form>`,
+    (body, close) => {
+      body.querySelector("#f-edit-proj").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const linkedLibs = fd.getAll("libs");
+        const updated = await api(`/api/projects/${proj.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: fd.get("name"),
+            functional_unit: fd.get("fu"),
+            description: fd.get("desc"),
+            default_method_id: fd.get("default_method_id") || "ef-3.1",
+            linked_libraries: linkedLibs,
+          }),
+        });
+        state.projects = await api("/api/projects");
+        populateProjectSelect();
+        document.getElementById("project-select").value = updated.id;
+        await loadProjectWorkspace(updated.id);
+        close();
+        showStatus(`Updated project settings for "${updated.name}".`);
+      };
+      const delBtn = body.querySelector("#btn-delete-project");
+      if (delBtn) {
+        delBtn.onclick = async () => {
+          if (!window.confirm(`Permanently delete project "${proj.name}" and its foreground processes?`)) return;
+          try {
+            await api(`/api/projects/${proj.id}`, { method: "DELETE" });
+            state.projects = await api("/api/projects");
+            populateProjectSelect();
+            state.activeProjectId = state.projects[0]?.id || null;
+            if (state.activeProjectId) {
+              document.getElementById("project-select").value = state.activeProjectId;
+              await loadProjectWorkspace(state.activeProjectId);
+            }
+            close();
+            showStatus(`Deleted project "${proj.name}".`);
+          } catch (err) {
+            showStatus(err.message, true);
+          }
+        };
+      }
     }
   );
 }
@@ -774,7 +990,7 @@ function openNewProcessDialog() {
   openDialog(
     "Create New Foreground Process",
     `<form id="f-new-proc" style="display:flex;flex-direction:column;gap:10px">
-      <label class="ribbon-field"><span>Process Name</span><input name="name" type="text" required placeholder="e.g., Injection Molding Housing" /></label>
+      <label class="ribbon-field"><span>Process Name</span><input name="name" type="text" required placeholder="e.g., Bicycle Manufacturing (Aluminum Frame)" /></label>
       <div class="form-row">
         <label class="ribbon-field"><span>ISO Country / Region</span><input name="loc" type="text" value="US" /></label>
         <label class="ribbon-field"><span>EN 15804 Stage</span>
@@ -782,8 +998,8 @@ function openNewProcessDialog() {
         </label>
       </div>
       <div class="form-row">
-        <label class="ribbon-field"><span>Reference Output Flow Name</span><input name="flow_name" type="text" required placeholder="e.g., Molded polymer housing" /></label>
-        <label class="ribbon-field"><span>Unit</span><input name="unit" type="text" value="kg" /></label>
+        <label class="ribbon-field"><span>Reference Output Flow Name</span><input name="flow_name" type="text" required placeholder="e.g., Completed bicycle" /></label>
+        <label class="ribbon-field"><span>Unit</span><input name="unit" type="text" value="unit" /></label>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px"><button type="submit" class="btn btn-primary">Create Process</button></div>
     </form>`,
@@ -813,9 +1029,13 @@ function openNewProcessDialog() {
         state.flows = await api("/api/flows");
         state.processes = await api(`/api/projects/${state.activeProjectId}/processes`);
         state.selectedProcessId = pid;
+        populateTargetAndCompareSelectors(pid);
         refreshCanvasAndEditors();
+        state.canvas.fitView();
+        renderCompareVariantBar();
+        await runCalculation();
         close();
-        showStatus(`Created foreground process "${fd.get("name")}".`);
+        showStatus(`Created foreground process "${fd.get("name")}" and set as Target Product System.`);
       };
     }
   );
@@ -981,6 +1201,7 @@ function bindStaticEvents() {
   };
 
   document.getElementById("dialog-close").onclick = () => document.getElementById("vulcan-dialog").close();
+  document.getElementById("btn-project-settings").onclick = openProjectSettingsDialog;
   document.getElementById("btn-new-project").onclick = openNewProjectDialog;
   document.getElementById("btn-new-process").onclick = openNewProcessDialog;
   document.getElementById("btn-new-method").onclick = openCustomMethodDialog;
@@ -992,6 +1213,7 @@ function bindStaticEvents() {
   };
 
   document.getElementById("toggle-show-bg").onchange = () => {
+    populateTargetAndCompareSelectors(state.targetProcessId);
     refreshCanvasAndEditors();
     state.canvas.fitView();
   };
