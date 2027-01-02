@@ -131,7 +131,7 @@ def export_iso_html_report(result: dict[str, Any]) -> str:
     <div>
       <div class="brand-row">
         <div class="brand"><span>VU</span><span class="dot"></span><span class="lca">LCA</span><span class="dot"></span><span>N</span></div>
-        <div class="sub"><strong>V</strong>ery <strong>U</strong>seful <strong>L</strong>ife <strong>C</strong>ycle <strong>A</strong>nalysis <strong>T</strong>ool by <strong>N</strong>ayar · ISO 14040 / 14044 &amp; EN 15804</div>
+        <div class="sub"><strong>V</strong>ery <strong>U</strong>seful <strong>L</strong>ife <strong>C</strong>ycle <strong>A</strong>nalysis tool by <strong>N</strong>ayar · ISO 14040 / 14044 &amp; EN 15804</div>
       </div>
       <h1>{e(meta['target_process_name'])}</h1>
     </div>
